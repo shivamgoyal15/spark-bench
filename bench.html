@@ -168,6 +168,15 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
 .eqbox .eq.raw{font-family:var(--mono);font-size:13px;padding:10px 0;color:#ddd;white-space:pre-wrap}
 .katex{color:#f4f4f4;font-size:1.18em}
 .mine{border:1px solid #6a3a7a;background:#2a1f30}
+.vh-back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+.vh{background:#fff;color:#222;border-radius:12px;max-width:460px;width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.4);font-family:Roboto,system-ui,sans-serif}
+.vh h3{margin:0;padding:16px 18px 4px;font-size:18px}
+.vh p{margin:0;padding:0 18px 10px;font-size:13px;color:#555}
+.vh ul{list-style:none;margin:0;padding:0 10px;overflow:auto;flex:1}
+.vh li{display:flex;align-items:center;gap:10px;padding:9px 8px;border-top:1px solid #eee}
+.vh li span{flex:1;font-size:14px}.vh li small{display:block;color:#777;font-size:12px}
+.vh button{border:0;border-radius:7px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer;background:#9b34b4;color:#fff}
+.vh .vh-close{background:#eee;color:#222;margin:12px 18px 16px;align-self:flex-end}
 </style>
 </head>
 <body>
@@ -223,8 +232,11 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
     <div class="clock"><span id="clock">00:00:00.000</span><span id="slow"></span></div>
     <aside class="parts" id="menu-add" hidden></aside>
     <div class="menu small" id="menu-more" hidden>
-      <button id="m-save"><span>Save circuit to a file</span></button>
+      <button id="m-save"><span>Download circuit (.json)</span></button>
       <button id="m-open"><span>Open a circuit file</span></button>
+      <button id="m-hist"><span>Version history</span></button>
+      <button id="m-img"><span>Download board picture (PNG)</span></button>
+      <button id="m-sch"><span>Download schematic (PNG)</span></button>
       <button id="m-reset"><span>Reset this example</span></button>
       <button id="m-clear"><span>Clear the board</span></button>
     </div>
@@ -3251,7 +3263,7 @@ function saveFile(){
   const name = 'sparkbench-circuit-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.json';
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast('Saved ' + name);
+  toast('Downloaded ' + name);
 }
 function openData(d){
   if (!d || d.app !== 'SparkBench' || !d.M || !Array.isArray(d.M.parts) || !Array.isArray(d.M.wires)) throw new Error('This is not a SparkBench circuit file.');
@@ -3275,6 +3287,75 @@ function openFile(f){
 $('m-save').addEventListener('click', () => { closeMenus(); saveFile(); });
 $('m-open').addEventListener('click', () => { closeMenus(); $('file-open').value = ''; $('file-open').click(); });
 $('file-open').addEventListener('change', e => openFile(e.target.files[0]));
+
+/* ---- autosave in this browser, and a short version history ---- */
+const AUTO_KEY = 'sparkbench-autosave', VER_KEY = 'sparkbench-versions', VER_MAX = 20, VER_GAP = 120000;
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+function snapshotData(){ return {app:'SparkBench', version:1, saved:new Date().toISOString(), M, presetKey, presetDirty, ideal, SC, seq:wireSeq}; }
+let lastAuto = '', lastVerAt = 0;
+function readVersions(){ try { const v = JSON.parse(lsGet(VER_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function writeVersions(v){ while (v.length && !lsSet(VER_KEY, JSON.stringify(v))) v.pop(); }
+function addVersion(data, force){
+  if (!data.M.parts.length) return;
+  const v = readVersions(), s = JSON.stringify(data.M);
+  if (v.length && JSON.stringify(v[0].d.M) === s) return;
+  v.unshift({t:Date.now(), d:data}); v.length = Math.min(v.length, VER_MAX); lastVerAt = Date.now(); writeVersions(v);
+}
+function autosave(force){
+  let data; try { data = snapshotData(); } catch (e) { return; }
+  const body = JSON.stringify(data.M) + data.presetKey + JSON.stringify(data.SC);
+  if (body === lastAuto) return; lastAuto = body;
+  if (!data.M.parts.length) { try { localStorage.removeItem(AUTO_KEY); } catch (e) {} return; }
+  lsSet(AUTO_KEY, JSON.stringify(data));
+  if (force || Date.now() - lastVerAt > VER_GAP) addVersion(data);
+}
+setInterval(() => autosave(false), 3000);
+window.addEventListener('pagehide', () => autosave(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(true); });
+function restoreLast(){
+  const raw = lsGet(AUTO_KEY); if (!raw) return false;
+  try { const d = JSON.parse(raw); if (!d.M || !d.M.parts || !d.M.parts.length) return false; openData(d); lastAuto = JSON.stringify(M) + presetKey + JSON.stringify(SC); toast('Brought back your last circuit'); return true; } catch (e) { return false; }
+}
+function when(t){ const d = new Date(t), now = new Date(), same = d.toDateString() === now.toDateString(), hm = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); return same ? 'Today ' + hm : d.toLocaleDateString([], {day:'numeric', month:'short'}) + ' ' + hm; }
+function showHistory(){
+  const old = document.querySelector('.vh-back'); if (old) old.remove();
+  autosave(true);
+  const v = readVersions(), back = document.createElement('div'); back.className = 'vh-back';
+  back.innerHTML = '<div class="vh" role="dialog" aria-label="Version history"><h3>Version history</h3><p>The last ' + VER_MAX + ' versions kept in this browser. Restoring one keeps your current circuit in the list.</p><ul></ul><button class="vh-close">Close</button></div>';
+  const ul = back.querySelector('ul');
+  if (!v.length) ul.innerHTML = '<li><span>Nothing saved yet. Your circuit is saved automatically while you work.</span></li>';
+  v.forEach((x, i) => { const li = document.createElement('li'); li.innerHTML = '<span>' + when(x.t) + '<small>' + x.d.M.parts.length + ' parts, ' + x.d.M.wires.length + ' wires' + (i === 0 ? ' · latest' : '') + '</small></span>'; const b = document.createElement('button'); b.textContent = 'Restore'; b.addEventListener('click', () => { autosave(true); try { openData(x.d); toast('Restored the version from ' + when(x.t)); autosave(true); } catch (e) { toast('Could not restore that version.'); } back.remove(); }); li.appendChild(b); ul.appendChild(li); });
+  back.querySelector('.vh-close').addEventListener('click', () => back.remove());
+  back.addEventListener('click', e => { if (e.target === back) back.remove(); });
+  document.body.appendChild(back);
+}
+$('m-hist').addEventListener('click', () => { closeMenus(); showHistory(); });
+
+/* ---- pictures: the board as it looks now, and the schematic, at high resolution ---- */
+function exportPicture(kind){
+  const c = contentBox(); if (!c){ toast('Add some parts first.'); return; }
+  const pad = 50, x0 = Math.floor(c.x0 - pad), y0 = Math.floor(c.y0 - pad), w = Math.ceil(c.x1 - c.x0 + 2 * pad), h = Math.ceil(c.y1 - c.y0 + 2 * pad);
+  const dark = document.querySelector('.canvas').classList.contains('dark');
+  let inner, bg;
+  if (kind === 'board'){
+    const g = board.cloneNode(true); g.querySelectorAll('.gedge, [stroke="#9b34b4"]').forEach(n => n.remove());
+    inner = `<g class="${dark ? 'canvas dark' : ''}"><g id="board">${g.innerHTML}</g></g>`; bg = dark ? '#1e1e1e' : '#eeeeee';
+  } else { inner = boardSVG('schem'); bg = '#ffffff'; }
+  const css = '.canvas.dark #board .lbl{fill:#ececec}.canvas.dark #board .lbl2{fill:#b5b5b5}.canvas.dark #board .lbl3{fill:#9fb3bd}.canvas.dark #board .jdot{fill:#eceff1}#board text{pointer-events:none}';
+  const px = Math.max(3, Math.min(6, 3200 / w)), sc = Math.min(px, Math.sqrt(40e6 / (w * h)));
+  const W = Math.round(w * sc), H = Math.round(h * sc);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${W}" height="${H}"><style>${css}</style><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${bg}"/>${inner}</svg>`;
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d'); cx.fillStyle = bg; cx.fillRect(0, 0, W, H); cx.drawImage(img, 0, 0, W, H);
+    cv.toBlob(bl => { if (!bl){ toast('The picture was too large to make.'); return; } const a = document.createElement('a'); const name = 'sparkbench-' + (kind === 'board' ? 'board' : 'schematic') + '.png'; a.href = URL.createObjectURL(bl); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + name + ' (' + W + ' × ' + H + ')'); }, 'image/png');
+  };
+  img.onerror = () => toast('Could not make the picture.');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+$('m-img').addEventListener('click', () => { closeMenus(); exportPicture('board'); });
+$('m-sch').addEventListener('click', () => { closeMenus(); exportPicture('schem'); });
 const hot = window.claude && window.claude.hot;
 function pushSnapshot(){ /* snapshot is registered once below and reads live state */ }
 if (hot && hot.snapshot) hot.snapshot(() => ({M, presetKey, presetDirty, ideal, SC, seq:wireSeq}));
@@ -3286,7 +3367,7 @@ function start(d){
     for (const [id, key] of [['sc-td', 'td'], ['sc-v1', 'v1'], ['sc-v2', 'v2']]) $(id).value = SC[key];
     for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){ $(id).value = SC[key] || 0; $('o-' + id).textContent = String(SC[key] || 0); }
     resetView(); renderBoard(); renderProps(); buildExplain(); rebuild('reset');
-  } else load('custom');
+  } else { load('custom'); restoreLast(); }
   setPaused(status === 'paused'); updateLive(); sizeScope(); drawScope();
   requestAnimationFrame(frame);
 }
