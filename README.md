@@ -32,9 +32,12 @@ The equations in the Explain tab load KaTeX from a CDN, so an internet connectio
 
 ## Saving your work
 
-- **Autosave:** your circuit is saved in your browser while you work and comes back the next time you open the page. The last 20 versions are kept; open the three-dots menu and choose **Version history** to restore one. This stays on your device and is lost if you clear the browser's site data.
-- **Download circuit (.json):** saves a file you can keep, move to another device, and load again with **Open a circuit file**.
-- **Download board picture (PNG)** and **Download schematic (PNG):** high resolution pictures, at least 3200 pixels wide, for lab reports.
+Nothing is saved by itself. Open the three-dots menu and:
+
+- **Save circuit…** keeps the circuit in your browser under a name you choose.
+- **Saved circuits** lists them. You can **Open**, **Download** or **Delete** each one, and save new ones. Saved circuits stay on your device and are lost if you clear the browser's site data.
+- **Download circuit (.json)** saves a file you can keep or move to another device, and **Open a circuit file** loads one back.
+- **Download board picture (PNG)** and **Download schematic (PNG)** make high resolution pictures, at least 3200 pixels wide, for lab reports.
 
 ## Licence and credits
 

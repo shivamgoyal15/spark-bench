@@ -176,6 +176,7 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
 .vh li{display:flex;align-items:center;gap:10px;padding:9px 8px;border-top:1px solid #eee}
 .vh li span{flex:1;font-size:14px}.vh li small{display:block;color:#777;font-size:12px}
 .vh button{border:0;border-radius:7px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer;background:#9b34b4;color:#fff}
+.vh-new{display:flex;gap:8px;padding:0 18px 6px}.vh-new input{flex:1;min-width:0;border:1px solid #bbb;border-radius:7px;padding:7px 9px;font-size:14px}.vh-note{min-height:18px;padding:0 18px 8px;font-size:12.5px;color:#9b34b4}.vh button.alt{background:#eceff1;color:#222}.vh button.del{background:#fbe9e7;color:#c0392b}.vh li b{display:block;font-size:14px;overflow-wrap:anywhere}.vh li button{padding:6px 9px}
 .vh .vh-close{background:#eee;color:#222;margin:12px 18px 16px;align-self:flex-end}
 </style>
 </head>
@@ -232,9 +233,10 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
     <div class="clock"><span id="clock">00:00:00.000</span><span id="slow"></span></div>
     <aside class="parts" id="menu-add" hidden></aside>
     <div class="menu small" id="menu-more" hidden>
+      <button id="m-keep"><span>Save circuit…</span></button>
+      <button id="m-hist"><span>Saved circuits</span></button>
       <button id="m-save"><span>Download circuit (.json)</span></button>
       <button id="m-open"><span>Open a circuit file</span></button>
-      <button id="m-hist"><span>Version history</span></button>
       <button id="m-img"><span>Download board picture (PNG)</span></button>
       <button id="m-sch"><span>Download schematic (PNG)</span></button>
       <button id="m-reset"><span>Reset this example</span></button>
@@ -3257,14 +3259,7 @@ function load(key){
 
 /* ---- save to a file / open from a file ---- */
 function toast(msg){ const t = $('gridtoast'); if (!t) return; t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 2600); }
-function saveFile(){
-  const data = {app:'SparkBench', version:1, saved:new Date().toISOString(), M, presetKey, presetDirty, ideal, SC, seq:wireSeq};
-  const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
-  const name = 'sparkbench-circuit-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.json';
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast('Downloaded ' + name);
-}
+function saveFile(){ downloadJSON(snapshotData(), 'sparkbench-circuit-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')); }
 function openData(d){
   if (!d || d.app !== 'SparkBench' || !d.M || !Array.isArray(d.M.parts) || !Array.isArray(d.M.wires)) throw new Error('This is not a SparkBench circuit file.');
   for (const p of d.M.parts) if (!p || !PT[p.t] || typeof p.x !== 'number' || typeof p.y !== 'number') throw new Error('The file has a part this version does not know.');
@@ -3288,49 +3283,61 @@ $('m-save').addEventListener('click', () => { closeMenus(); saveFile(); });
 $('m-open').addEventListener('click', () => { closeMenus(); $('file-open').value = ''; $('file-open').click(); });
 $('file-open').addEventListener('change', e => openFile(e.target.files[0]));
 
-/* ---- autosave in this browser, and a short version history ---- */
-const AUTO_KEY = 'sparkbench-autosave', VER_KEY = 'sparkbench-versions', VER_MAX = 20, VER_GAP = 120000;
+/* ---- saved circuits: you click Save, they stay in this browser, and you can open, download or delete them ---- */
+const SAVED_KEY = 'sparkbench-saved';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+try { localStorage.removeItem('sparkbench-autosave'); localStorage.removeItem('sparkbench-versions'); } catch (e) {}
+function readSaved(){ try { const v = JSON.parse(lsGet(SAVED_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function writeSaved(v){ return lsSet(SAVED_KEY, JSON.stringify(v)); }
 function snapshotData(){ return {app:'SparkBench', version:1, saved:new Date().toISOString(), M, presetKey, presetDirty, ideal, SC, seq:wireSeq}; }
-let lastAuto = '', lastVerAt = 0;
-function readVersions(){ try { const v = JSON.parse(lsGet(VER_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
-function writeVersions(v){ while (v.length && !lsSet(VER_KEY, JSON.stringify(v))) v.pop(); }
-function addVersion(data, force){
-  if (!data.M.parts.length) return;
-  const v = readVersions(), s = JSON.stringify(data.M);
-  if (v.length && JSON.stringify(v[0].d.M) === s) return;
-  v.unshift({t:Date.now(), d:data}); v.length = Math.min(v.length, VER_MAX); lastVerAt = Date.now(); writeVersions(v);
-}
-function autosave(force){
-  let data; try { data = snapshotData(); } catch (e) { return; }
-  const body = JSON.stringify(data.M) + data.presetKey + JSON.stringify(data.SC);
-  if (body === lastAuto) return; lastAuto = body;
-  if (!data.M.parts.length) { try { localStorage.removeItem(AUTO_KEY); } catch (e) {} return; }
-  lsSet(AUTO_KEY, JSON.stringify(data));
-  if (force || Date.now() - lastVerAt > VER_GAP) addVersion(data);
-}
-setInterval(() => autosave(false), 3000);
-window.addEventListener('pagehide', () => autosave(true));
-document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(true); });
-function restoreLast(){
-  const raw = lsGet(AUTO_KEY); if (!raw) return false;
-  try { const d = JSON.parse(raw); if (!d.M || !d.M.parts || !d.M.parts.length) return false; openData(d); lastAuto = JSON.stringify(M) + presetKey + JSON.stringify(SC); toast('Brought back your last circuit'); return true; } catch (e) { return false; }
-}
 function when(t){ const d = new Date(t), now = new Date(), same = d.toDateString() === now.toDateString(), hm = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); return same ? 'Today ' + hm : d.toLocaleDateString([], {day:'numeric', month:'short'}) + ' ' + hm; }
-function showHistory(){
+function downloadJSON(data, base){
+  const blob = new Blob([JSON.stringify(data)], {type:'application/json'}), name = (base || 'sparkbench-circuit').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.json';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + name);
+}
+function showSaved(focusName){
   const old = document.querySelector('.vh-back'); if (old) old.remove();
-  autosave(true);
-  const v = readVersions(), back = document.createElement('div'); back.className = 'vh-back';
-  back.innerHTML = '<div class="vh" role="dialog" aria-label="Version history"><h3>Version history</h3><p>The last ' + VER_MAX + ' versions kept in this browser. Restoring one keeps your current circuit in the list.</p><ul></ul><button class="vh-close">Close</button></div>';
-  const ul = back.querySelector('ul');
-  if (!v.length) ul.innerHTML = '<li><span>Nothing saved yet. Your circuit is saved automatically while you work.</span></li>';
-  v.forEach((x, i) => { const li = document.createElement('li'); li.innerHTML = '<span>' + when(x.t) + '<small>' + x.d.M.parts.length + ' parts, ' + x.d.M.wires.length + ' wires' + (i === 0 ? ' · latest' : '') + '</small></span>'; const b = document.createElement('button'); b.textContent = 'Restore'; b.addEventListener('click', () => { autosave(true); try { openData(x.d); toast('Restored the version from ' + when(x.t)); autosave(true); } catch (e) { toast('Could not restore that version.'); } back.remove(); }); li.appendChild(b); ul.appendChild(li); });
+  const back = document.createElement('div'); back.className = 'vh-back';
+  back.innerHTML = '<div class="vh" role="dialog" aria-label="Saved circuits"><h3>Saved circuits</h3><p>Kept in this browser on this device. Clearing the browser data deletes them, so download the ones that matter.</p>'
+    + '<div class="vh-new"><input type="text" id="vh-name" maxlength="40" placeholder="Name for this circuit" aria-label="Name for this circuit"><button id="vh-save">Save current circuit</button></div><div class="vh-note" id="vh-note"></div><ul></ul><button class="vh-close">Close</button></div>';
+  const ul = back.querySelector('ul'), inp = back.querySelector('#vh-name'), note = back.querySelector('#vh-note');
+  const fresh = () => { const n = readSaved().length + 1; return 'Circuit ' + n; };
+  inp.value = fresh();
+  const draw = () => {
+    const list = readSaved(); ul.innerHTML = '';
+    if (!list.length) ul.innerHTML = '<li><span>Nothing saved yet. Type a name above and click Save.</span></li>';
+    list.forEach(x => {
+      const li = document.createElement('li');
+      li.innerHTML = '<span><b></b><small>' + when(x.t) + ' · ' + x.d.M.parts.length + ' parts, ' + x.d.M.wires.length + ' wires</small></span>';
+      li.querySelector('b').textContent = x.name;
+      const mk = (txt, cls, fn) => { const b = document.createElement('button'); b.textContent = txt; if (cls) b.className = cls; b.addEventListener('click', fn); li.appendChild(b); return b; };
+      mk('Open', '', () => { try { openData(x.d); toast('Opened ' + x.name); back.remove(); } catch (e) { note.textContent = 'Could not open that circuit.'; } });
+      mk('Download', 'alt', () => downloadJSON(x.d, x.name));
+      const del = mk('Delete', 'del', () => {
+        if (del.dataset.sure !== '1'){ del.dataset.sure = '1'; del.textContent = 'Sure?'; setTimeout(() => { if (del.isConnected){ del.dataset.sure = ''; del.textContent = 'Delete'; } }, 3000); return; }
+        writeSaved(readSaved().filter(y => y.id !== x.id)); note.textContent = 'Deleted ' + x.name + '.'; draw();
+      });
+      ul.appendChild(li);
+    });
+  };
+  back.querySelector('#vh-save').addEventListener('click', () => {
+    if (!M.parts.length){ note.textContent = 'The board is empty. Add some parts first.'; return; }
+    const name = (inp.value || '').trim() || fresh(), list = readSaved(), at = list.findIndex(y => y.name.toLowerCase() === name.toLowerCase());
+    const entry = {id:Date.now() + '-' + Math.random().toString(36).slice(2, 6), name, t:Date.now(), d:snapshotData()};
+    if (at >= 0) list[at] = entry; else list.unshift(entry);
+    if (!writeSaved(list)){ note.textContent = 'This browser has no room left. Delete a saved circuit or download it instead.'; return; }
+    note.textContent = (at >= 0 ? 'Replaced ' : 'Saved ') + name + '.'; inp.value = fresh(); draw();
+  });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') back.querySelector('#vh-save').click(); });
   back.querySelector('.vh-close').addEventListener('click', () => back.remove());
   back.addEventListener('click', e => { if (e.target === back) back.remove(); });
-  document.body.appendChild(back);
+  document.body.appendChild(back); draw();
+  if (focusName){ inp.focus(); inp.select(); }
 }
-$('m-hist').addEventListener('click', () => { closeMenus(); showHistory(); });
+$('m-hist').addEventListener('click', () => { closeMenus(); showSaved(false); });
+$('m-keep').addEventListener('click', () => { closeMenus(); showSaved(true); });
 
 /* ---- pictures: the board as it looks now, and the schematic, at high resolution ---- */
 function exportPicture(kind){
@@ -3367,7 +3374,7 @@ function start(d){
     for (const [id, key] of [['sc-td', 'td'], ['sc-v1', 'v1'], ['sc-v2', 'v2']]) $(id).value = SC[key];
     for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){ $(id).value = SC[key] || 0; $('o-' + id).textContent = String(SC[key] || 0); }
     resetView(); renderBoard(); renderProps(); buildExplain(); rebuild('reset');
-  } else { load('custom'); restoreLast(); }
+  } else load('custom');
   setPaused(status === 'paused'); updateLive(); sizeScope(); drawScope();
   requestAnimationFrame(frame);
 }
