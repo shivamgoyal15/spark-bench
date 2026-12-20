@@ -2605,7 +2605,10 @@ function addPart(t){
   const free = t === 'bb' ? null : (() => {
     const mx = t === 'uno' ? 190 : big(t) ? 120 : 60, my = t === 'uno' ? 100 : big(t) ? 80 : 40, cy = Math.floor((VB.y + VB.h / 2) / 20) * 20;
     const ys = (big(t) ? [60, 0, 100, -60, 120] : [0, 60, -60, 120, -120, 180, -180, 240, -240]).map(d => cy + d).filter(y => y >= my && y <= WORLD.h - my);
-    for (const y of ys) for (let x = Math.max(mx, Math.ceil((VB.x + 100) / 20) * 20); x <= Math.min(WORLD.w - mx, VB.x + VB.w - 80); x += 20){
+    const xl = Math.max(mx, Math.ceil((VB.x + 100) / 20) * 20), xr = Math.min(WORLD.w - mx, VB.x + VB.w - 80), xc = Math.max(xl, Math.min(xr, Math.round((VB.x + VB.w / 2) / 20) * 20)), xs = [];
+    for (let x = xc; x <= xr; x += 20) xs.push(x);
+    for (let x = xc - 20; x >= xl; x -= 20) xs.push(x);          // start in the middle of the screen and work outwards
+    for (const y of ys) for (const x of xs){
       const tmp = Object.assign({}, p, {x, y: t === 'gnd' ? y - 20 : y}); let ok = true;
       for (const q of M.parts){
         if (q.t === 'bb') continue;
@@ -3123,7 +3126,7 @@ function load(key){
   M = key === 'custom' ? {parts:[], wires:[]} : normalize(EXAMPLES[key].build());
   if (key !== 'custom'){ setMode(EXAMPLES[key].mode || 'scope'); SC.td = EXAMPLES[key].td !== undefined ? EXAMPLES[key].td : 3; SC.v1 = EXAMPLES[key].vd !== undefined ? EXAMPLES[key].vd : 3; SC.v2 = EXAMPLES[key].vd !== undefined ? EXAMPLES[key].vd : key === 'blink' ? 3 : SC.v2; $('sc-td').value = SC.td; $('sc-v1').value = SC.v1; $('sc-v2').value = SC.v2; }
   if ($('example').value !== key) $('example').value = key;
-  if (key !== 'custom') centreOnWorld();
+  if (key !== 'custom') centreOnWorld(); else if (status === 'running') setPaused(true);      // a blank board starts paused so you can add parts straight away
   resetView(); renderBoard(); renderProps(); buildExplain(); rebuild('reset'); updateLive(); pushSnapshot();
   if (key === 'blink') openCode('u1'); else if (!$('codepane').hidden) closeCode();
 }
@@ -3138,7 +3141,7 @@ function start(d){
     for (const [id, key] of [['sc-td', 'td'], ['sc-v1', 'v1'], ['sc-v2', 'v2']]) $(id).value = SC[key];
     for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){ $(id).value = SC[key] || 0; $('o-' + id).textContent = String(SC[key] || 0); }
     resetView(); renderBoard(); renderProps(); buildExplain(); rebuild('reset');
-  } else load('scopeTft');
+  } else load('custom');
   setPaused(status === 'paused'); updateLive(); sizeScope(); drawScope();
   requestAnimationFrame(frame);
 }
