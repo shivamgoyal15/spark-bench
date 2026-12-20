@@ -899,6 +899,7 @@ const fmtR = r => r >= 1e6 ? trim(r/1e6)+' MΩ' : r >= 1e3 ? trim(r/1e3)+' kΩ' 
 const fmtC = c => c >= 1e-3 ? trim(c*1e3)+' mF' : trim(c*1e6)+' µF';
 function num(v, d){ const s = v.toFixed(d); return (s[0]==='-' && +s===0) ? s.slice(1) : s; }
 const fmtV = (v, d=2) => num(v, d)+' V';
+const BV = [3, 6, 9, 12], ZV = [3.3, 5.1, 6.8, 9.1, 12, 15], XR = [0.1, 0.2, 0.5, 1, 2, 5, 10];
 const LEDV = {red:1.9, orange:2.0, yellow:2.1, green:2.2, blue:3.1, white:3.2};
 const LEDC = {red:'#ff2d2d', orange:'#ff8a1f', yellow:'#ffd60a', green:'#2ee66b', blue:'#2d7bff', white:'#f4f4ff'};
 const CH1C = '#ffb300', CH2C = '#00e676';
@@ -1224,6 +1225,13 @@ const PT = {
   R:    {name:'Resistor',    pre:'R',  pins:TWO, def:{v1:24}},
   D:    {name:'Diode',       pre:'D',  pins:TWO, def:{}},
   LED:  {name:'LED',         pre:'LED',pins:TWO, def:{v1:'red'}},
+  zener:{name:'Zener diode', menu:'Zener diode', pre:'DZ', pins:TWO, def:{v1:1}},
+  photo:{name:'Photodiode', pre:'PD', pins:TWO, def:{v1:0}},
+  ldr:  {name:'LDR (light-dependent resistor)', menu:'LDR', pre:'LDR', pins:TWO, def:{v1:0}},
+  bulb: {name:'Bulb (lamp)', menu:'Bulb', pre:'BU', pins:TWO, def:{v1:3}},
+  sw:   {name:'Switch or push button', menu:'Switch', pre:'SW', pins:TWO, def:{v1:0, on:false}},
+  xf:   {name:'Transformer (centre-tapped)', menu:'Transformer', pre:'T', pins:{p1:[-60,-40], p2:[-60,40], s1:[60,-40], ct:[60,0], s2:[60,40]}, def:{v1:3}},
+  t555: {name:'555 timer', menu:'555 timer', pre:'IC', pins:{gnd:[-60,-60], trig:[-60,-20], out:[-60,20], rst:[-60,60], vcc:[60,-60], dis:[60,-20], thr:[60,20], ctrl:[60,60]}, def:{}},
   C:    {name:'Capacitor',   pre:'C',  pins:TWO, def:{v1:6}},
   L:    {name:'Inductor',    pre:'L',  pins:TWO, def:{v1:6}},
   gnd:  {name:'Ground',      pre:'GND',pins:{g:[0,0]}, def:{}},
@@ -1249,7 +1257,7 @@ const PT = {
   enc:  {menu:'Rotary encoder', name:'Rotary encoder with button (KY-040)', pre:'ENC', pins:{gnd:[-40,40], vcc:[-20,40], sw:[0,40], dt:[20,40], clk:[40,40]}, def:{}},
   scope:{name:'Oscilloscope',pre:'S',  pins:{c1p:[-60,60], c1n:[-20,60], c2p:[20,60], c2n:[60,60]}, def:{}}
 };
-const MENU_ORDER = ['ac','dc','isrc','ramp','uno','R','D','LED','C','L','pot','npn','pnp','nmos','pmos','jfet','pjfet','vcvs','vccs','ccvs','cccs','opamp','tft','enc','vm','am','gnd','scope'];
+const MENU_ORDER = ['ac','dc','isrc','ramp','uno','R','D','zener','LED','photo','ldr','bulb','sw','xf','t555','C','L','pot','npn','pnp','nmos','pmos','jfet','pjfet','vcvs','vccs','ccvs','cccs','opamp','tft','enc','vm','am','gnd','scope'];
 const big = t => t === 'scope' || t === 'uno' || t === 'tft';
 const isGndPin = (p, n) => p.t === 'gnd' || (p.t === 'uno' && n.startsWith('gnd'));
 const rotPt = (x, y, rot) => { const a = rot * Math.PI / 180, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a)); return [x*c - y*s + 0, x*s + y*c + 0]; };
@@ -1268,6 +1276,11 @@ function valueText(p){
     case 'pot': return fmtR(resVal(p.v1)) + ' · ' + p.v2 + '%';
     case 'ramp': return '0 to ' + p.v1 + ' V · ' + p.v2 + ' s';
     case 'LED': return p.v1;
+    case 'zener': return (ZV[p.v1 | 0] || 5.1) + ' V';
+    case 'photo': case 'ldr': return Math.round(+p.v1) + '% room light';
+    case 'bulb': return (BV[p.v1 | 0] || 12) + ' V lamp';
+    case 'sw': return +p.v1 === 1 ? 'push button' : (p.on ? 'ON' : 'OFF');
+    case 'xf': return '1 : ' + (XR[p.v1 | 0] || 1);
     default: return '';
   }
 }
@@ -1326,6 +1339,27 @@ function opampSVG(mode){
     + `<text x="-22" y="-15" font-size="15" font-weight="700" fill="${tc}" ${F}>−</text><text x="-22" y="26" font-size="15" font-weight="700" fill="${tc}" ${F}>+</text>`
     + `<text x="6" y="-24" font-size="7" font-weight="700" fill="${sim ? '#cfd8dc' : '#222'}" ${F}>V+</text><text x="6" y="33" font-size="7" font-weight="700" fill="${sim ? '#cfd8dc' : '#222'}" ${F}>V−</text>`;
 }
+function xfSVG(p, mode){
+  const sim = mode === 'sim', F = 'font-family="Roboto,sans-serif"', st = sim ? '#9aa0a6' : '#222', lw = sim ? 3.4 : 2;
+  const coil = (x, sw) => `<path d="M${x} -40 ${('a5 5 0 0 ' + sw + ' 0 10 ').repeat(8)}" fill="none" stroke="${sim ? '#e0a458' : '#222'}" stroke-width="${sim ? 3 : 2.2}" stroke-linecap="round"/>`;
+  const leads = `<path d="M-60 -40H-18M-60 40H-18M60 -40H18M60 0H18M60 40H18" stroke="${st}" stroke-width="${lw}" stroke-linecap="round" fill="none"/>`;
+  const core = `<path d="M-4 -44V44M4 -44V44" stroke="${sim ? '#b0bec5' : '#222'}" stroke-width="2.4" stroke-linecap="round"/>`;
+  const body = sim ? `<rect x="-38" y="-50" width="76" height="100" rx="8" fill="#37474f" stroke="#1c2a30" stroke-width="1.6"/>` : '';
+  const tx = sim ? '#cfd8dc' : '#222';
+  return leads + body + coil(-18, 1) + coil(18, 0) + core
+    + `<text x="-30" y="-44" font-size="7" font-weight="700" fill="${tx}" ${F}>P</text><text x="22" y="-44" font-size="7" font-weight="700" fill="${tx}" ${F}>S</text><text x="26" y="-3" font-size="6.5" font-weight="700" fill="${tx}" ${F}>CT</text>`;
+}
+function t555SVG(p, mode){
+  const sim = mode === 'sim', F = 'font-family="Roboto,sans-serif"', st = sim ? '#9aa0a6' : '#222', lw = sim ? 3.4 : 2, tx = sim ? '#e0e0e0' : '#222';
+  const L = {gnd:'1 GND', trig:'2 TRIG', out:'3 OUT', rst:'4 RESET'}, R = {vcc:'VCC 8', dis:'DISCH 7', thr:'THRES 6', ctrl:'CTRL 5'};
+  let s = '';
+  for (const n in PT.t555.pins){ const [x, y] = PT.t555.pins[n]; s += `<path d="M${x} ${y}H${x < 0 ? -48 : 48}" stroke="${st}" stroke-width="${lw}" stroke-linecap="round"/>`; }
+  s += sim ? `<rect x="-48" y="-72" width="96" height="144" rx="6" fill="#1f1f23" stroke="#000" stroke-width="1.6"/><path d="M-10 -72A10 10 0 0 0 10 -72Z" fill="#0a0a0c"/><text x="0" y="5" text-anchor="middle" font-size="15" font-weight="800" fill="#bdbdbd" font-family="Roboto Mono,monospace">555</text><circle id="t5q-${p.id}" cx="0" cy="-48" r="4.5" fill="#ff5252" opacity="0"/>`
+    : `<rect x="-48" y="-72" width="96" height="144" fill="#fff" stroke="#222" stroke-width="2"/><text x="0" y="5" text-anchor="middle" font-size="15" font-weight="700" fill="#222" font-family="Roboto Mono,monospace">555</text>`;
+  for (const n in L) s += `<text x="-43" y="${PT.t555.pins[n][1] + 3}" font-size="8" font-weight="700" fill="${tx}" ${F}>${L[n]}</text>`;
+  for (const n in R) s += `<text x="43" y="${PT.t555.pins[n][1] + 3}" text-anchor="end" font-size="8" font-weight="700" fill="${tx}" ${F}>${R[n]}</text>`;
+  return s;
+}
 function encSVG(p, mode){
   const sim = mode === 'sim', F = 'font-family="Roboto,sans-serif"', live = partById(p.id) === p, st = (S.enc && S.enc[p.id]) || {pos:0}, names = {gnd:'GND', vcc:'+', sw:'SW', dt:'DT', clk:'CLK'};
   let s = ''; for (const n in PT.enc.pins){ const [x, y] = PT.enc.pins[n]; s += `<path d="M${x} 24V${y}" stroke="${sim ? '#9aa0a6' : '#222'}" stroke-width="${sim ? 3.4 : 2}" stroke-linecap="round"/>`; }
@@ -1379,6 +1413,23 @@ const BODY = {
       schem:() => ({l:-24,r:24,svg:`<path d="M-24 0L-20 -7L-12 7L-4 -7L4 7L12 -7L20 7L24 0" fill="none" stroke="#222" stroke-width="2" stroke-linejoin="round"/>`}) },
   D:{ sim:p => ({l:-22,r:22,svg:`<rect x="-22" y="-7" width="44" height="14" rx="3" fill="#2a2a2a"/><rect x="11" y="-7" width="6" height="14" fill="#cfcfcf"/><rect id="glow-${p.id}" x="-26" y="-11" width="52" height="22" rx="7" fill="none" stroke="#76ff03" stroke-width="3.5" opacity="0"/>`}),
       schem:() => ({l:-9,r:9,svg:`<path d="M-9 -10V10L9 0Z" fill="none" stroke="#222" stroke-width="2" stroke-linejoin="round"/><path d="M9 -10V10" stroke="#222" stroke-width="2.6"/>`}) },
+  zener:{ sim:p => ({l:-22,r:22,svg:`<rect x="-22" y="-7" width="44" height="14" rx="3" fill="#3b2f5e"/><rect x="11" y="-7" width="6" height="14" fill="#cfcfcf"/><text x="-5" y="3.5" text-anchor="middle" font-size="9" font-weight="800" fill="#e1d7ff" font-family="Roboto,sans-serif">Z</text><rect id="glow-${p.id}" x="-26" y="-11" width="52" height="22" rx="7" fill="none" stroke="#76ff03" stroke-width="3.5" opacity="0"/>`}),
+      schem:() => ({l:-9,r:13,svg:`<path d="M-9 -10V10L9 0Z" fill="none" stroke="#222" stroke-width="2" stroke-linejoin="round"/><path d="M5 -13L9 -10V10L13 13" fill="none" stroke="#222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`}) },
+  photo:{ sim:p => { const o = (0.25 + 0.75 * Math.max(0, Math.min(100, +p.v1)) / 100).toFixed(2); return {l:-22,r:22,svg:`<rect x="-22" y="-8" width="44" height="16" rx="8" fill="#b3e5fc" fill-opacity=".55" stroke="#4fc3f7" stroke-width="1.6"/><rect x="11" y="-8" width="6" height="16" fill="#cfcfcf"/><path d="M-12 -4h8v8h-8z" fill="#37474f"/><g id="parr-${p.id}" opacity="${o}" stroke="#ffb300" stroke-width="2" stroke-linecap="round" fill="none"><path d="M-16 -30L-8 -16M-8 -16L-8 -22M-8 -16L-14 -16"/><path d="M-2 -30L6 -16M6 -16L6 -22M6 -16L0 -16"/></g><rect id="glow-${p.id}" x="-26" y="-12" width="52" height="24" rx="9" fill="none" stroke="#76ff03" stroke-width="3.5" opacity="0"/>`}; },
+      schem:() => ({l:-9,r:9,svg:`<path d="M-9 -10V10L9 0Z" fill="none" stroke="#222" stroke-width="2" stroke-linejoin="round"/><path d="M9 -10V10" stroke="#222" stroke-width="2.6"/><path d="M-20 -24L-10 -14M-10 -14L-10 -20M-10 -14L-16 -14M-8 -26L2 -16M2 -16L2 -22M2 -16L-4 -16" fill="none" stroke="#222" stroke-width="1.6" stroke-linecap="round"/>`}) },
+  ldr:{ sim:p => { const o = (0.25 + 0.75 * Math.max(0, Math.min(100, +p.v1)) / 100).toFixed(2); return {l:-17,r:17,svg:`<circle r="17" fill="#b98a4a" stroke="#6d4c1b" stroke-width="1.6"/><path d="M-11 -9H11M11 -9V-3H-11V3H11V9H-11" fill="none" stroke="#5b3a12" stroke-width="2.4" stroke-linejoin="round"/><g id="parr-${p.id}" opacity="${o}" stroke="#ffb300" stroke-width="2" stroke-linecap="round" fill="none"><path d="M-26 -34L-16 -22M-16 -22L-16 -28M-16 -22L-22 -22"/><path d="M-10 -34L0 -22M0 -22L0 -28M0 -22L-6 -22"/></g>`}; },
+        schem:() => ({l:-17,r:17,svg:`<rect x="-17" y="-7" width="34" height="14" fill="#fff" stroke="#222" stroke-width="2"/><path d="M-26 -22L-16 -12M-16 -12L-16 -18M-16 -12L-22 -12M-12 -24L-2 -14M-2 -14L-2 -20M-2 -14L-8 -14" fill="none" stroke="#222" stroke-width="1.6" stroke-linecap="round"/>`}) },
+  bulb:{ sim:p => ({l:-15,r:15,svg:`<defs><radialGradient id="bg-${p.id}"><stop offset="0" stop-color="#ffe082" stop-opacity=".95"/><stop offset="1" stop-color="#ffb300" stop-opacity="0"/></radialGradient></defs><circle id="bglow-${p.id}" r="46" fill="url(#bg-${p.id})" opacity="0" pointer-events="none"/><circle r="16" fill="#eceff1" fill-opacity=".55" stroke="#90a4ae" stroke-width="1.8"/><circle id="bcore-${p.id}" r="12" fill="#ffd54f" opacity=".15"/><path d="M-9 8L-6 -4L-3 4L0 -4L3 4L6 -4L9 8" fill="none" stroke="#5d4037" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>`}),
+        schem:() => ({l:-15,r:15,svg:`<circle r="15" fill="#fff" stroke="#222" stroke-width="2"/><path d="M-10.5 -10.5L10.5 10.5M-10.5 10.5L10.5 -10.5" stroke="#222" stroke-width="2"/>`}) },
+  sw:{ sim:p => { const push = +p.v1 === 1, on = push ? !!(S.pb && S.pb[p.id]) : !!p.on, live = partById(p.id) === p, da = live ? `data-sw="${p.id}" style="cursor:pointer"` : '';
+          return {l:-24,r:24,svg:`<rect x="-24" y="-13" width="48" height="26" rx="4" fill="${push ? '#455a64' : '#cfd8dc'}" stroke="${push ? '#263238' : '#90a4ae'}" stroke-width="1.4"/>`
+            + (push ? `<circle cx="0" cy="${on ? 1 : -1}" r="9" fill="${on ? '#b71c1c' : '#e53935'}" stroke="#7f0000" stroke-width="1.4" pointer-events="none"/>`
+                    : `<circle cx="-14" cy="3" r="2.6" fill="#78909c"/><circle cx="14" cy="3" r="2.6" fill="#78909c"/><path d="${on ? 'M-14 3L14 3' : 'M-14 3L10 -9'}" stroke="#263238" stroke-width="3.4" stroke-linecap="round" pointer-events="none"/><text x="0" y="11" text-anchor="middle" font-size="6.5" font-weight="800" fill="#37474f" font-family="Roboto,sans-serif" pointer-events="none">${on ? 'ON' : 'OFF'}</text>`)
+            + `<rect x="-26" y="-15" width="52" height="30" fill="transparent" ${da}/>`}; },
+      schem:p => { const push = +p.v1 === 1, on = push ? !!(S.pb && S.pb[p.id]) : !!p.on;
+          return {l:-14,r:14,svg:`<circle cx="-14" cy="0" r="2.6" fill="#fff" stroke="#222" stroke-width="1.6"/><circle cx="14" cy="0" r="2.6" fill="#fff" stroke="#222" stroke-width="1.6"/>`
+            + (push ? `<path d="M-10 ${on ? 0 : -5}H10" stroke="#222" stroke-width="2.4" stroke-linecap="round"/><path d="M0 ${on ? 0 : -5}V-13M-6 -13H6" stroke="#222" stroke-width="2" stroke-linecap="round"/>`
+                    : `<path d="${on ? 'M-12 0L12 0' : 'M-12 0L10 -12'}" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>`)}; } },
   C:{ sim:p => ({l:-24,r:24,svg:`<rect x="-24" y="-13" width="48" height="26" rx="5" fill="#1c4fa0"/><rect x="8" y="-13" width="16" height="26" rx="4" fill="#dfe6ee"/><rect x="12" y="-1" width="8" height="2" fill="#1c4fa0"/><path d="M-18 0h8M-14 -4v8" stroke="#dfe6ee" stroke-width="2"/><rect id="glow-${p.id}" x="-28" y="-17" width="56" height="34" rx="8" fill="none" stroke="#76ff03" stroke-width="3.5" opacity="0"/>`}),
       schem:() => ({l:-4,r:5,svg:`<path d="M-4 -13V13" stroke="#222" stroke-width="2.6"/><path d="M9 -13Q3 0 9 13" fill="none" stroke="#222" stroke-width="2.4"/><path d="M-14 -14h6M-11 -17v6" stroke="#222" stroke-width="1.6"/>`}) },
   L:{ sim:p => ({l:-26,r:26,svg:`<rect x="-26" y="-10" width="52" height="20" rx="10" fill="#5d4037"/>${[-18,-10,-2,6,14].map(x => `<path d="M${x} -10Q${x + 5} 0 ${x} 10" fill="none" stroke="#e0a458" stroke-width="3.2" stroke-linecap="round"/>`).join('')}<rect id="glow-${p.id}" x="-30" y="-14" width="60" height="28" rx="12" fill="none" stroke="#76ff03" stroke-width="3.5" opacity="0"/>`}),
@@ -1450,6 +1501,8 @@ function partLabel(p){
   if (p.t === 'scope') return `<text x="${p.x}" y="${p.y - 50}" text-anchor="middle" font-size="12.5" class="lbl" font-weight="700" fill="#1d1d1d" font-family="Roboto,sans-serif">Oscilloscope</text>`;
   if (DEP[p.t]){ const h = (p.rot || 0) % 180 === 0, x = h ? p.x : p.x + 46, y = h ? p.y - 48 : p.y - 4, a = h ? 'middle' : 'start';
     return `<text x="${x}" y="${y}" text-anchor="${a}" font-size="12.5" font-weight="700" fill="#1d1d1d" font-family="Roboto,sans-serif">${p.id.toUpperCase()}</text><text x="${x}" y="${y + 13}" text-anchor="${a}" font-size="11.5" class="lbl2" fill="#4a4a4a" font-family="Roboto Mono,monospace">${valueText(p)}</text>`; }
+  if (p.t === 'xf') return `<text x="${p.x}" y="${p.y - 62}" text-anchor="middle" font-size="12.5" class="lbl" font-weight="700" fill="#1d1d1d" font-family="Roboto,sans-serif">${p.id.toUpperCase()}</text><text x="${p.x}" y="${p.y + 70}" text-anchor="middle" font-size="11.5" class="lbl2" fill="#4a4a4a" font-family="Roboto Mono,monospace">${valueText(p)}</text>`;
+  if (p.t === 't555') return `<text x="${p.x}" y="${p.y - 84}" text-anchor="middle" font-size="12.5" class="lbl" font-weight="700" fill="#1d1d1d" font-family="Roboto,sans-serif">${p.id.toUpperCase()}</text>`;
   if (p.t === 'enc') return `<text x="${p.x}" y="${p.y - 52}" text-anchor="middle" font-size="12.5" class="lbl" font-weight="700" fill="#1d1d1d" font-family="Roboto,sans-serif">${p.id.toUpperCase()}</text>`;
   if (p.t === 'tft') return `<text x="${p.x + 70}" y="${p.y - 108}" text-anchor="middle" font-size="12.5" class="lbl" font-weight="700" fill="#1d1d1d" font-family="Roboto,sans-serif">${p.id.toUpperCase()} · TFT 2.8 in</text>`;
   if (p.t === 'opamp') return `<text x="${p.x + 56}" y="${p.y + 4}" font-size="12.5" class="lbl" font-weight="700" fill="#1d1d1d" font-family="Roboto,sans-serif">${p.id.toUpperCase()}</text><text x="${p.x + 56}" y="${p.y + 18}" font-size="11.5" class="lbl2" fill="#4a4a4a" font-family="Roboto Mono,monospace">${valueText(p)}</text>`;
@@ -1480,8 +1533,8 @@ function partSVG(p, mode, selected, noLabel){
   }
   const tall = p.t === 'npn' || p.t === 'pnp' || p.t === 'nmos' || p.t === 'pmos' || p.t === 'jfet' || p.t === 'pjfet' || p.t === 'pot';
   const dep = !!DEP[p.t];
-  const hit = p.t === 'enc' ? `<rect x="-56" y="-46" width="112" height="94" fill="transparent"/>` : p.t === 'tft' ? `<rect x="-106" y="-106" width="344" height="212" fill="transparent"/>` : p.t === 'opamp' ? `<rect x="-48" y="-48" width="96" height="96" fill="transparent"/>` : dep ? `<rect x="-48" y="-36" width="96" height="72" fill="transparent"/>` : tall ? `<rect x="-48" y="-46" width="96" height="92" fill="transparent"/>` : p.t === 'uno' ? `<rect x="-164" y="-48" width="328" height="96" fill="transparent"/>` : big(p.t) ? `<rect x="-88" y="-48" width="176" height="104" fill="transparent"/>` : `<rect x="-48" y="-28" width="96" height="56" fill="transparent"/>`;
-  const selR = p.t === 'enc' ? `<rect x="-58" y="-46" width="116" height="94" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : p.t === 'tft' ? `<rect x="-108" y="-108" width="348" height="216" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : p.t === 'opamp' ? `<rect x="-48" y="-50" width="96" height="100" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : dep ? `<rect x="-50" y="-38" width="100" height="76" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : tall ? `<rect x="-50" y="-50" width="100" height="100" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : p.t === 'uno' ? `<rect x="-166" y="-78" width="332" height="156" rx="9" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : big(p.t) ? `<rect x="-88" y="-48" width="176" height="116" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : `<rect x="-50" y="-30" width="100" height="60" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>`;
+  const hit = p.t === 'xf' ? `<rect x="-64" y="-54" width="128" height="108" fill="transparent"/>` : p.t === 't555' ? `<rect x="-64" y="-76" width="128" height="152" fill="transparent"/>` : p.t === 'enc' ? `<rect x="-56" y="-46" width="112" height="94" fill="transparent"/>` : p.t === 'tft' ? `<rect x="-106" y="-106" width="344" height="212" fill="transparent"/>` : p.t === 'opamp' ? `<rect x="-48" y="-48" width="96" height="96" fill="transparent"/>` : dep ? `<rect x="-48" y="-36" width="96" height="72" fill="transparent"/>` : tall ? `<rect x="-48" y="-46" width="96" height="92" fill="transparent"/>` : p.t === 'uno' ? `<rect x="-164" y="-48" width="328" height="96" fill="transparent"/>` : big(p.t) ? `<rect x="-88" y="-48" width="176" height="104" fill="transparent"/>` : `<rect x="-48" y="-28" width="96" height="56" fill="transparent"/>`;
+  const selR = p.t === 'xf' ? `<rect x="-64" y="-56" width="128" height="112" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : p.t === 't555' ? `<rect x="-64" y="-78" width="128" height="156" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : p.t === 'enc' ? `<rect x="-58" y="-46" width="116" height="94" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : p.t === 'tft' ? `<rect x="-108" y="-108" width="348" height="216" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : p.t === 'opamp' ? `<rect x="-48" y="-50" width="96" height="100" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : dep ? `<rect x="-50" y="-38" width="100" height="76" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : tall ? `<rect x="-50" y="-50" width="100" height="100" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : p.t === 'uno' ? `<rect x="-166" y="-78" width="332" height="156" rx="9" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : big(p.t) ? `<rect x="-88" y="-48" width="176" height="116" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>` : `<rect x="-50" y="-30" width="100" height="60" rx="8" fill="none" stroke="#9b34b4" stroke-width="2" stroke-dasharray="5 4"/>`;
   let inner;
   if (p.t === 'scope') inner = scopeSVG(mode);
   else if (p.t === 'uno') inner = unoSVG(p, mode);
@@ -1490,6 +1543,8 @@ function partSVG(p, mode, selected, noLabel){
   else if (p.t === 'opamp') inner = opampSVG(mode);
   else if (p.t === 'tft') inner = tftSVG(p, mode);
   else if (p.t === 'enc') inner = encSVG(p, mode);
+  else if (p.t === 'xf') inner = xfSVG(p, mode);
+  else if (p.t === 't555') inner = t555SVG(p, mode);
   else if (dep) inner = depSVG(p, mode);
   else if (p.t === 'pot') inner = potSVG(p, mode);
   else {
@@ -1716,7 +1771,7 @@ function compile(){
   if (probe.has) for (const k of [probe.keys[1], probe.keys[3]]) if (size[find(k)] === 1) uni(k, gnds[0].key);
   const nodeOf = {}; let nn = 1; nodeOf[find(gnds[0].key)] = 0;
   const node = key => { const r = find(key); if (nodeOf[r] === undefined) nodeOf[r] = nn++; return nodeOf[r]; };
-  const els = [], unos = [], tfts = []; let nv = 0, fmax = 0;
+  const els = [], unos = [], tfts = []; let nv = 0, fmax = 0, has555 = false;
   for (const p of M.parts){
     const a = PT[p.t].pins.a ? node(p.id + '.a') : 0, b = PT[p.t].pins.b ? node(p.id + '.b') : 0;
     if (p.t === 'R') els.push({k:'R', a, b, g:1 / resVal(p.v1)});
@@ -1761,10 +1816,24 @@ function compile(){
       else if (p.t === 'ccvs'){ const bi1 = nv++; els.push({k:'H', a, b, cp, cn, r:v * 1000, bi1, bi:nv++}); }
       else els.push({k:'F', a, b, cp, cn, beta:v, bi1:nv++});
     }
-    else if (p.t === 'D' || p.t === 'LED'){
-      const sc = ideal ? 0.03 : 1, n = p.t === 'D' ? 1.8 : 2, nvt = n * 0.025852 * sc;
-      const Is = p.t === 'D' ? 1e-9 : 0.01 / Math.exp((LEDV[p.v1] || 1.9) / (2 * 0.025852));
-      els.push({k:'D', id:p.id, led:p.t === 'LED', a, b, nvt, Is, vcrit:nvt * Math.log(nvt / (Math.SQRT2 * Is))});
+    else if (p.t === 'D' || p.t === 'LED' || p.t === 'zener' || p.t === 'photo'){
+      const isLed = p.t === 'LED', sc = ideal ? 0.03 : 1, n = isLed ? 2 : 1.8, nvt = n * 0.025852 * sc;
+      const Is = !isLed ? 1e-9 : 0.01 / Math.exp((LEDV[p.v1] || 1.9) / (2 * 0.025852));
+      const el = {k:'D', id:p.id, led:isLed, a, b, nvt, Is, vcrit:nvt * Math.log(nvt / (Math.SQRT2 * Is)), vz:0, photo:false};
+      if (p.t === 'zener'){ el.vz = ZV[p.v1 | 0] || 5.1; el.nz = 0.04; el.Iz = 5e-3; el.vcritz = el.nz * Math.log(el.nz / (Math.SQRT2 * el.Iz)); }   // breakdown: 5 mA at the Zener voltage, about 8 ohms of slope
+      if (p.t === 'photo'){ el.photo = true; el.amb = Math.max(0, Math.min(100, +p.v1)); el.pos = [p.x, p.y]; }                                   // light current up to 0.5 mA, flowing backwards
+      els.push(el);
+    }
+    else if (p.t === 'sw') els.push({k:'SW', id:p.id, a, b, p});
+    else if (p.t === 'ldr') els.push({k:'LDR', id:p.id, a, b, amb:Math.max(0, Math.min(100, +p.v1)), pos:[p.x, p.y]});
+    else if (p.t === 'bulb'){ const Vr = BV[p.v1 | 0] || 12; els.push({k:'BU', id:p.id, a, b, Rh:Vr / 0.1, Pr:Vr * 0.1, pos:[p.x, p.y]}); }
+    else if (p.t === 'xf'){
+      const g = k => node(p.id + '.' + k);
+      els.push({k:'XF', id:p.id, p1:g('p1'), p2:g('p2'), s1:g('s1'), ct:g('ct'), s2:g('s2'), m:(XR[p.v1 | 0] || 1) / 2, bi:nv, bi1:nv + 1, bi2:nv + 2}); nv += 3;
+    }
+    else if (p.t === 't555'){
+      const g = k => node(p.id + '.' + k);
+      els.push({k:'T5', id:p.id, gnd:g('gnd'), trig:g('trig'), out:g('out'), rst:g('rst'), vcc:g('vcc'), dis:g('dis'), thr:g('thr'), ctrl:g('ctrl'), rstFree:size[find(p.id + '.rst')] === 1}); has555 = true;
     }
   }
   for (const p of M.parts) if (p.t === 'tft'){     // which Arduino drives this display (the wiring is checked later, against the pins the sketch names)
@@ -1775,7 +1844,8 @@ function compile(){
   const pr = probe.has ? probe.keys.map(k => node(k)) : null;
   if (pr){ if (probe.a1) els.push({k:'R', a:pr[0], b:pr[1], g:1e-6}); if (probe.a2) els.push({k:'R', a:pr[2], b:pr[3], g:1e-6}); }
   const N = (nn - 1) + nv, hasAC = fmax > 0;
-  return {error:null, nn, nv, N, els, unos, tfts, pr, a1:!!probe.a1, a2:!!probe.a2, hasAC, fmax, dt:hasAC ? 1 / (400 * fmax) : 1e-3, rate:hasAC && !tfts.length ? 1 / (2 * fmax) : 1, hasSrc:nv > 0 || els.some(e => e.k === 'I'), rampT:(els.find(e => e.ramp) || {ramp:{}}).ramp.T || 0, A:new Float64Array(Math.max(1, N * N)), z:new Float64Array(Math.max(1, N)), hasScope:!!probe.has};
+  const bulbs = els.filter(e => e.k === 'BU');
+  return {error:null, nn, nv, N, els, bulbs, unos, tfts, pr, a1:!!probe.a1, a2:!!probe.a2, hasAC, fmax, dt:Math.min(hasAC ? 1 / (400 * fmax) : 1e-3, has555 ? 2e-5 : 1), rate:hasAC && !tfts.length ? 1 / (2 * fmax) : 1, hasSrc:nv > 0 || els.some(e => e.k === 'I'), rampT:(els.find(e => e.ramp) || {ramp:{}}).ramp.T || 0, A:new Float64Array(Math.max(1, N * N)), z:new Float64Array(Math.max(1, N)), hasScope:!!probe.has};
 }
 function solve(A, z, N){
   for (let c = 0; c < N; c++){
@@ -1807,9 +1877,14 @@ function pnjlim(vn, vo, vt, vc){
   }
   return vn;
 }
+const lightAt = e => {      // room light plus the glow of every lit bulb close to the sensor (full strength within 200 board units, fading to nothing at 500)
+  let L = e.amb;
+  for (const bu of ENG.bulbs){ const d = Math.hypot(bu.pos[0] - e.pos[0], bu.pos[1] - e.pos[1]); L += 100 * Math.min(1.2, S.br[bu.id] || 0) * (d <= 200 ? 1 : d >= 500 ? 0 : 1 - (d - 200) / 300); }
+  return Math.min(100, L);
+};
 function stepSim(){
   const E = ENG, N = E.N, dc = !!S.dc, dt = dc ? 1 : E.dt, tn = dc ? S.t : S.t + dt, A = E.A, z = E.z;
-  unoTick(tn); S.oa = S.oa || {}; S.oaR = S.oaR || {}; S.oaVi = S.oaVi || {};
+  unoTick(tn); S.vzw = S.vzw || {}; S.q5 = S.q5 || {}; S.v5 = S.v5 || {}; S.pb = S.pb || {}; S.bu = S.bu || {}; S.br = S.br || {}; S.lt = S.lt || {}; S.oa = S.oa || {}; S.oaR = S.oaR || {}; S.oaVi = S.oaVi || {};
   if (N > 0){
     for (let it = 0; it < 80; it++){
       A.fill(0); z.fill(0);
@@ -1858,6 +1933,25 @@ function stepSim(){
           A[row*N + row] -= T.ro;
           if (st === 0){ A[row*N + rv] -= 1; z[row] = 0; } else z[row] = st === 1 ? R.vh : R.vl;
         }
+        else if (e.k === 'LDR') stampG(A, N, e.a, e.b, 1 / (1e6 * Math.pow(10, -0.03 * (S.lt[e.id] !== undefined ? S.lt[e.id] : e.amb))));    // 1 Mohm in the dark, 1 kohm in full light
+        else if (e.k === 'BU') stampG(A, N, e.a, e.b, 1 / (e.Rh * (0.1 + 0.9 * Math.min(2, S.bu[e.id] || 0))));                                 // the filament is 10 times lower resistance when cold
+        else if (e.k === 'SW') stampG(A, N, e.a, e.b, (+e.p.v1 === 1 ? S.pb[e.id] : e.p.on) ? 100 : 1e-12);
+        else if (e.k === 'XF'){
+          const r0 = E.nn - 1 + e.bi, r1 = E.nn - 1 + e.bi1, r2 = E.nn - 1 + e.bi2, m = e.m;
+          const addN = (n, c, x) => { if (n > 0) A[(n-1)*N + c] += x; }, addR = (r, n, x) => { if (n > 0) A[r*N + n-1] += x; };
+          addN(e.p1, r0, 1); addN(e.p2, r0, -1); addN(e.s1, r1, 1); addN(e.ct, r1, -1); addN(e.ct, r2, 1); addN(e.s2, r2, -1);
+          addR(r0, e.s1, 1); addR(r0, e.ct, -1); addR(r0, e.p1, -m); addR(r0, e.p2, m);            // upper half of the secondary: V(S1) - V(CT) = m * V(primary)
+          addR(r1, e.ct, 1); addR(r1, e.s2, -1); addR(r1, e.p1, -m); addR(r1, e.p2, m);            // lower half: V(CT) - V(S2) = m * V(primary)
+          A[r2*N + r0] += 1; A[r2*N + r1] += m; A[r2*N + r2] += m;                                  // power in = power out: i_primary + m (i_upper + i_lower) = 0
+        }
+        else if (e.k === 'T5'){
+          const q = S.q5[e.id] ? 1 : 0, st = S.v5[e.id] || {vcc:0, gnd:0};
+          stampG(A, N, e.vcc, e.gnd, 1 / 2500);                                      // the supply current the chip uses
+          stampG(A, N, e.vcc, e.ctrl, 1 / 5000); stampG(A, N, e.ctrl, e.gnd, 1 / 10000);   // the three 5k resistors: CTRL sits at 2/3 of VCC
+          stampG(A, N, e.dis, e.gnd, q ? 1e-9 : 1 / 20);                             // the discharge transistor is on while the output is low
+          const go = 1 / 25, vt = q ? Math.max(0.1, st.vcc - st.gnd - 1.7) : 0.1;   // NE555 output: about 1.7 V below VCC when high
+          stampG(A, N, e.out, e.gnd, go); stampI(z, e.gnd, e.out, go * vt);
+        }
         else if (e.k === 'VM') stampG(A, N, e.a, e.b, 1e-7);
         else if (e.k === 'AM') stampG(A, N, e.a, e.b, 1e3);
         else if (e.k === 'Q'){
@@ -1893,7 +1987,12 @@ function stepSim(){
           if (e.dig && unoPin(e.dig.id, e.dig.pin, tn) === null){ for (let k = 0; k < N; k++) A[row*N + k] = 0; A[row*N + row] = 1; z[row] = 0; }
         } else {
           const vd = S.vd[e.id] || 0, ex = Math.exp(Math.min(vd / e.nvt, 80)), I = e.Is * (ex - 1), g = e.Is / e.nvt * ex + 1e-12;
-          stampG(A, N, e.a, e.b, g); stampI(z, e.a, e.b, I - g * vd);
+          let gt = g, c = I - g * vd - (e.photo ? (S.lt[e.id] !== undefined ? S.lt[e.id] : e.amb) / 100 * 5e-4 : 0);
+          if (e.vz){                                   // Zener: a second junction facing backwards, starting to conduct at the Zener voltage
+            const w = S.vzw[e.id] !== undefined ? S.vzw[e.id] : -e.vz, exr = Math.exp(Math.min(w / e.nz, 80)), Ir = e.Iz * exr, gr = e.Iz / e.nz * exr + 1e-12;
+            gt += gr; c += -Ir + gr * (e.vz + w);
+          }
+          stampG(A, N, e.a, e.b, gt); stampI(z, e.a, e.b, c);
         }
       }
       if (!solve(A, z, N)) return false;
@@ -1924,6 +2023,7 @@ function stepSim(){
         const vn = (e.a > 0 ? z[e.a-1] : 0) - (e.b > 0 ? z[e.b-1] : 0), vo = S.vd[e.id] || 0;
         if (Math.abs(vn - vo) > 1e-6) conv = false;
         S.vd[e.id] = pnjlim(vn, vo, e.nvt, e.vcrit);
+        if (e.vz){ const wn = -vn - e.vz, wo = S.vzw[e.id] !== undefined ? S.vzw[e.id] : -e.vz; if (Math.abs(wn - wo) > 1e-6) conv = false; S.vzw[e.id] = pnjlim(wn, wo, e.nz, e.vcritz); }
       }
       if (conv) break;
     }
@@ -1944,11 +2044,24 @@ function stepSim(){
     else if (e.k === 'OA') S.oaVi[e.id] = z[E.nn - 1 + e.bi2];
     else if (e.k === 'C'){ const vn = V(e.a) - V(e.b); if (e.C / dt * (vn - (S.cap[e.id] || 0)) > 1e-3) S.lit[e.id] = 1; S.cap[e.id] = vn; }
     else if (e.k === 'D'){
-      const I = e.Is * (Math.exp(Math.min((S.vd[e.id] || 0) / e.nvt, 80)) - 1);
+      let I = e.Is * (Math.exp(Math.min((S.vd[e.id] || 0) / e.nvt, 80)) - 1) - (e.photo ? (S.lt[e.id] !== undefined ? S.lt[e.id] : e.amb) / 100 * 5e-4 : 0);
+      if (e.vz) I -= e.Iz * Math.exp(Math.min((S.vzw[e.id] !== undefined ? S.vzw[e.id] : -e.vz) / e.nz, 80));
       S.cur[e.id] = I;
-      if (I > (e.led ? 1e-4 : 2e-4)) S.lit[e.id] = 1;
+      if ((e.vz || e.photo ? Math.abs(I) : I) > (e.led ? 1e-4 : 2e-4)) S.lit[e.id] = 1;
+    }
+    else if (e.k === 'BU'){
+      const vn = V(e.a) - V(e.b), T = S.bu[e.id] || 0, P = vn * vn / (e.Rh * (0.1 + 0.9 * Math.min(2, T)));
+      const T1 = T + (Math.min(3, P / e.Pr) - T) * Math.min(1, dt / 0.12);   // the filament heats and cools over about a tenth of a second
+      S.bu[e.id] = T1; S.br[e.id] = Math.pow(Math.max(0, Math.min(1.2, T1)), 1.5);
+    }
+    else if (e.k === 'T5'){
+      const g = V(e.gnd), vc = V(e.vcc) - g, ctl = V(e.ctrl) - g, vth = V(e.thr) - g, vtr = V(e.trig) - g, vr = V(e.rst) - g;
+      S.v5[e.id] = {vcc:V(e.vcc), gnd:g};
+      if (vc > 2){ let q = S.q5[e.id] || 0; if (!e.rstFree && vr < 0.7) q = 0; else if (vtr < ctl / 2) q = 1; else if (vth > ctl) q = 0; S.q5[e.id] = q; }   // RESET wins, then TRIG sets, then THRES clears
+      else S.q5[e.id] = 0;
     }
   }
+  for (const e of E.els) if (e.k === 'LDR' || e.photo) S.lt[e.id] = lightAt(e);
   S.t = tn;
   for (const e of E.els){
     if (e.k === 'VM') S.mv[e.id] = V(e.a) - V(e.b);
@@ -2053,7 +2166,7 @@ $('vi-over').addEventListener('change', e => { VI.over = e.target.checked; if (!
 $('vi-clear').addEventListener('click', () => { clearVI(true); });
 function clearBuf(){ buf.t.length = buf.a.length = buf.b.length = 0; buf.head = 0; }
 function settleDC(){          // start from the steady-state bias point: capacitors charged, inductors carrying their DC current
-  if (!ENG || ENG.error || ENG.fail || !ENG.els.some(e => e.k === 'C' || e.k === 'L')) return;
+  if (!ENG || ENG.error || ENG.fail || !ENG.els.some(e => e.k === 'C' || e.k === 'L') || ENG.els.some(e => e.k === 'T5')) return;
   const t0 = S.t; S.dc = true; S.pre = true;
   for (let i = 0; i < 3; i++) if (!stepSim()){ ENG.fail = true; break; }
   S.dc = false; S.pre = false; S.t = t0; S.lit = {};
@@ -2067,7 +2180,7 @@ function prefill(){
 }
 function rebuild(mode){            // 'reset' | 'topo' | 'values'
   ENG = compile();
-  if (mode === 'reset'){ S.t = 0; S.rt0 = 0; S.cap = {}; S.il = {}; S.vbe = {}; S.vbc = {}; S.fet = {}; S.mv = {}; S.vd = {}; S.cur = {}; S.lit = {}; S.uno = {}; S.unoPow = {}; S.unoVin = {}; S.unoT0 = {}; S.oa = {}; S.oaR = {}; S.oaVi = {}; S.vm = {}; S.fb = {}; S.tftV = {}; clearBuf(); clearVI(true); settleDC(); prefill(); S.rt0 = S.t; }
+  if (mode === 'reset'){ S.t = 0; S.rt0 = 0; S.cap = {}; S.il = {}; S.vbe = {}; S.vbc = {}; S.fet = {}; S.mv = {}; S.vd = {}; S.vzw = {}; S.q5 = {}; S.v5 = {}; S.pb = {}; S.bu = {}; S.br = {}; S.lt = {}; S.cur = {}; S.lit = {}; S.uno = {}; S.unoPow = {}; S.unoVin = {}; S.unoT0 = {}; S.oa = {}; S.oaR = {}; S.oaVi = {}; S.vm = {}; S.fb = {}; S.tftV = {}; clearBuf(); clearVI(true); settleDC(); prefill(); S.rt0 = S.t; }
   else if (mode === 'tweak'){ /* a knob turned by hand: keep the curve and keep adding points */ }
   else if (mode === 'topo'){ clearBuf(); sweepRestart(); settleDC(); prefill(); S.rt0 = S.t; }
   else { S.rt0 = S.t; sweepRestart(); }
@@ -2110,7 +2223,13 @@ function updateLive(){
   const run = status !== 'stopped' && ENG && ENG.error === null && !ENG.fail;
   let burn = 0;
   for (const p of M.parts){
-    if (p.t === 'D' || p.t === 'C' || p.t === 'L'){
+    if (p.t === 'bulb'){ const b = run ? Math.min(1, S.br && S.br[p.id] || 0) : 0; setO('bglow-' + p.id, b); setO('bcore-' + p.id, 0.15 + 0.85 * b); }
+    if (p.t === 'photo' || p.t === 'ldr'){
+      const L = run && S.lt && S.lt[p.id] !== undefined ? S.lt[p.id] : +p.v1; setO('parr-' + p.id, (0.25 + 0.75 * L / 100).toFixed(2));
+      const ln = $('lightnow'); if (ln && sel && sel.k === 'p' && sel.id === p.id) ln.textContent = Math.round(L) + ' %';
+    }
+    if (p.t === 't555') setO('t5q-' + p.id, run && S.q5 && S.q5[p.id] ? 1 : 0);
+    if (p.t === 'D' || p.t === 'zener' || p.t === 'photo' || p.t === 'C' || p.t === 'L'){
       const on = run && (p.t === 'D' ? S.lit[p.id] : (S.lit[p.id]));
       setO('glow-' + p.id, on ? Math.min(1, S.lit[p.id]) : 0);
     } else if (p.t === 'vm' || p.t === 'am'){
@@ -2293,6 +2412,8 @@ board.addEventListener('pointerdown', e => {
     }
     return;
   }
+  const sb = e.target.closest('[data-sw]');
+  if (sb && partById(sb.dataset.sw)){ e.preventDefault(); swAct(partById(sb.dataset.sw), true); return; }
   const eb = e.target.closest('[data-enc]');
   if (eb){ const [eid, eact] = eb.dataset.enc.split(':'); e.preventDefault(); encAct(eid, eact); return; }
   if (locked() && !e.target.closest('[data-knob]') && (pin || part || wire || e.target.closest('[data-bend]'))){
@@ -2634,16 +2755,20 @@ function closeMenus(){ $('menu-add').hidden = true; $('menu-more').hidden = true
   const CATS = [
     {id:'src', name:'Sources', chip:'Sources', items:['dc','ac','isrc','ramp']},
     {id:'pas', name:'Resistors, capacitors, inductors', chip:'Passive', items:['R','pot','C','L']},
-    {id:'sem', name:'Diodes and LEDs', chip:'Semiconductors', items:['D','LED']},
+    {id:'pas', name:'Switches and transformers', chip:'Passive', items:['sw','xf']},
+    {id:'pas', name:'Lamp and light sensors', chip:'Passive', items:['bulb','ldr']},
+    {id:'sem', name:'Diodes and LEDs', chip:'Semiconductors', items:['D','zener','LED','photo']},
     {id:'sem', name:'Transistors', chip:'Semiconductors', items:['npn','pnp','nmos','pmos','jfet','pjfet']},
     {id:'sem', name:'Amplifiers and controlled sources', chip:'Semiconductors', items:['opamp','vcvs','vccs','ccvs','cccs']},
+    {id:'sem', name:'Timer chips', chip:'Semiconductors', items:['t555']},
     {id:'brd', name:'Boards and modules', chip:'Boards', items:['bb','uno','tft','enc']},
     {id:'ins', name:'Measure and ground', chip:'Measure', items:['vm','am','scope','gnd']}
   ];
   const DESC = {
     dc:'Battery with a steady voltage', ac:'Sine wave source, any peak and frequency', isrc:'Pushes a fixed current', ramp:'Voltage that sweeps up slowly and repeats',
     R:'Limits current. Colour bands show the value', pot:'Variable resistor with a sliding middle pin', C:'Stores charge. Blocks steady DC', L:'Stores energy in a magnetic field',
-    D:'Lets current go one way only', LED:'Diode that lights up', npn:'Small base current switches a big one', pnp:'Like NPN, but upside down',
+    D:'Lets current go one way only', zener:'Also conducts backwards above its Zener voltage', LED:'Diode that lights up', photo:'Light makes a current flow backwards', ldr:'Resistance drops when light falls on it', bulb:'Lamp that glows. Light sensors next to it react',
+    sw:'Click it to open or close the circuit (or hold a push button)', xf:'Ideal AC transformer with a centre tap on the secondary', t555:'Timer chip for pulses and blinking', npn:'Small base current switches a big one', pnp:'Like NPN, but upside down',
     nmos:'Voltage on the gate switches it on', pmos:'N-MOSFET mirror image', jfet:'Normally on. Gate pinches it off', pjfet:'P-channel version of the JFET',
     opamp:'Real op-amp with its own supply pins', vcvs:'Output voltage follows a control voltage', vccs:'Output current follows a control voltage', ccvs:'Output voltage follows a control current', cccs:'Output current follows a control current',
     bb:'Solderless board. Holes in a strip are joined', uno:'Arduino board that runs your code', tft:'2.8 inch colour screen', enc:'Knob and button (KY-040)',
@@ -2653,7 +2778,7 @@ function closeMenus(){ $('menu-add').hidden = true; $('menu-more').hidden = true
   const card = t => {
     const p = {id:'x', t, x:0, y:0, rot:0, ...PT[t].def}; let vb = '-50 -26 100 52';
     if (t === 'gnd') vb = '-40 -14 80 56'; else if (t === 'uno') vb = '-170 -80 340 160'; else if (t === 'scope') vb = '-90 -48 180 120';
-    else if (t === 'enc') vb = '-62 -50 124 100'; else if (t === 'tft') vb = '-110 -104 350 208'; else if (t === 'opamp') vb = '-50 -50 100 100';
+    else if (t === 'enc') vb = '-62 -50 124 100'; else if (t === 'photo') vb = '-50 -36 100 72'; else if (t === 'ldr') vb = '-50 -40 100 80'; else if (t === 'bulb') vb = '-50 -30 100 60'; else if (t === 'xf') vb = '-70 -60 140 120'; else if (t === 't555') vb = '-70 -80 140 160'; else if (t === 'tft') vb = '-110 -104 350 208'; else if (t === 'opamp') vb = '-50 -50 100 100';
     else if (DEP[t]) vb = '-50 -36 100 72'; else if (t === 'bb') vb = '-306 -190 624 380';
     else if (['npn','pnp','nmos','pmos','jfet','pjfet'].includes(t)) vb = '-46 -46 92 92';
     const inner = t === 'gnd' ? partSVG({...p, y:-6}, 'schem', false, true) : partSVG(p, 'sim', false, true);
@@ -2726,16 +2851,27 @@ function renderProps(){
     else if (p.t === 'uno') h += `<p class="hint">This board runs the sketch you write. For now the simulator understands <b>pinMode</b>, <b>digitalWrite</b> and <b>delay</b> on pins D2 to D13, enough for blinking LEDs. <b>The board has no power of its own.</b> Add a battery: <b>+ to VIN</b> (6 to 12 V) and <b>− to GND</b>, or feed exactly 5 V into the <b>5V</b> pin. The green ON light shows when it has power, and the sketch starts then. <b>5V</b> and <b>3V3</b> are outputs while VIN is powered. Any <b>GND</b> pin is the 0 V reference, so no separate Ground part is needed.</p><div class="btnrow"><button class="btn run" id="pp-code">Edit code</button></div>`;
     else if (p.t === 'LED') h += `<div class="ctl"><label for="pp-led">Colour</label><select id="pp-led">${Object.keys(LEDV).map(c => `<option value="${c}" ${p.v1 === c ? 'selected' : ''}>${c[0].toUpperCase() + c.slice(1)} (about ${LEDV[c]} V)</option>`).join('')}</select></div>`;
     else if (p.t === 'D') h += `<p class="hint">Current flows from the triangle side (anode) to the bar side (cathode) only.</p>`;
+    else if (p.t === 'zener') h += sl('pp-v1', 'Zener voltage', 0, ZV.length - 1, 1, p.v1) + `<p class="hint">Forward (triangle to bar) it works like a normal diode. Backwards it blocks until the voltage across it reaches the Zener voltage, then it conducts and holds that voltage. Feed it through a resistor, because the diode itself does not limit the current. The bar side (cathode) goes to the more positive point.</p>`;
+    else if (p.t === 'photo') h += sl('pp-v1', 'Room light', 0, 100, 5, p.v1) + `<p class="light">Light on it now: <b id="lightnow">0 %</b></p><p class="hint">A photodiode. Connect it <b>backwards</b> (cathode, the bar side, to the more positive point) with a resistor in series. Light makes a small current flow backwards, up to about 0.5 mA at 100%. In the dark almost no current flows. Forward it works like a normal diode. <b>Place a Bulb close to it on the board</b> (within about 200 units, a few parts away) and light the bulb: the light on the sensor goes up by itself. Move the bulb away and it fades.</p>`;
+    else if (p.t === 'ldr') h += sl('pp-v1', 'Room light', 0, 100, 5, p.v1) + `<p class="light">Light on it now: <b id="lightnow">0 %</b></p><p class="hint">A light-dependent resistor. About <b>1 MΩ in the dark</b>, falling to about <b>1 kΩ in full light</b>. It has no polarity, so it can go either way round. Use it like a resistor, for example in a voltage divider. <b>Place a Bulb close to it on the board</b> (within about 200 units) and light the bulb: its resistance drops. The room light slider adds light from the surroundings.</p>`;
+    else if (p.t === 'bulb') h += sl('pp-v1', 'Rated voltage', 0, BV.length - 1, 1, p.v1) + `<p class="hint">An ordinary filament bulb that takes <b>0.1 A</b> at its rated voltage. Its glowing wire is about 10 times lower in resistance when cold, so it draws a burst of current when switched on, then settles. It glows brighter as the power goes up, and takes about a tenth of a second to warm up and cool down. Light sensors (a <b>Photodiode</b> or an <b>LDR</b>) placed close to it on the board are lit by it. Run it from a battery or an AC source, and add a Switch to turn it on and off.</p>`;
+    else if (p.t === 'sw'){ const push = +p.v1 === 1;
+      h += `<div class="ctl"><label for="pp-swt">Type</label><select id="pp-swt"><option value="0" ${push ? '' : 'selected'}>Switch (click to flip)</option><option value="1" ${push ? 'selected' : ''}>Push button (hold to close)</option></select></div>`
+        + (push ? `<p class="hint">Press and hold the red button on the board. The circuit is closed only while you hold it. It works while the simulation is running.</p>` : `<div class="btnrow"><button class="btn" id="pp-swflip">${p.on ? 'Open the switch' : 'Close the switch'}</button></div><p class="hint">Currently <b>${p.on ? 'closed (ON)' : 'open (OFF)'}</b>. You can also click the lever on the board, even while the simulation is running.</p>`); }
+    else if (p.t === 'xf') h += sl('pp-v1', 'Turns ratio (secondary : primary)', 0, XR.length - 1, 1, p.v1) + `<p class="hint">An ideal transformer with no losses. <b>P1</b> and <b>P2</b> are the primary (input) winding. <b>S1</b> and <b>S2</b> are the two ends of the secondary, and <b>CT</b> is the centre tap, exactly halfway. S1 to S2 gives the full ratio, and S1 to CT or CT to S2 gives half of it. For a centre-tap full-wave rectifier, connect CT to ground and put one diode on each of S1 and S2. Use an AC source: a battery on the primary would pass straight through, which a real transformer does not do. The secondary is not connected to the primary, so add a Ground on it if you want a reference.</p>`;
+    else if (p.t === 't555') h += `<p class="hint">The NE555 timer, with the pins numbered like the real chip. <b>VCC</b> (4.5 to 15 V) and <b>GND</b> need power. It compares <b>TRIG</b> with 1/3 of VCC and <b>THRES</b> with 2/3 of VCC. TRIG below 1/3 sets the output high, THRES above 2/3 sets it low, and RESET low forces it low. <b>DISCH</b> is pulled to ground while the output is low, which discharges the timing capacitor. <b>CTRL</b> is the 2/3 level, normally left open or tied to ground through 10 nF. The output is a few volts below VCC when high. A small red dot at the top of the chip shows when the output is high.</p>`;
     else if (p.t === 'gnd') h += `<p class="hint">The 0 V reference. Every circuit needs one.</p>`;
     else if (p.t === 'scope') h += `<p class="hint"><b>1+</b> and <b>2+</b> go to the point you want to measure. <b>1−</b> and <b>2−</b> are optional: if you leave them empty they read from ground. Use both pins to measure across a part.</p>`;
     h += `<div class="btnrow">${p.t !== 'gnd' && !big(p.t) ? '<button class="btn" id="pp-rot">Rotate (R)</button>' : ''}<button class="btn danger" id="pp-del">Delete</button></div>`;
     el.innerHTML = h;
     el.querySelectorAll('[data-encb]').forEach(bn => { bn.onclick = () => { const [i, ac] = bn.dataset.encb.split(':'); encAct(i, ac); }; });
     const upd = () => { const a = $('pp-v1'), b = $('pp-v2');
-      if (a){ p.v1 = p.t === 'ac' ? AC_VALS[+a.value] : p.t === 'isrc' ? ISRC_VALS[+a.value] : DEP[p.t] ? DEP_VALS[+a.value] : +a.value; $('o-pp-v1').textContent = p.t === 'ramp' ? p.v1 + ' V' : p.t === 'ac' ? fmtAC(p.v1) : p.t === 'dc' ? p.v1.toFixed(1) + ' V' : p.t === 'isrc' ? fmtI(p.v1) : DEP[p.t] ? fmtDep(p) : (p.t === 'R' || p.t === 'pot') ? fmtR(resVal(p.v1)) : p.t === 'L' ? fmtL(indVal(p.v1)) : p.t === 'uno' ? p.v1 * 100 + ' ms' : p.t === 'opamp' ? OA_TYPES[+a.value].name : fmtC(capVal(p.v1)); }
+      if (a){ p.v1 = p.t === 'ac' ? AC_VALS[+a.value] : p.t === 'isrc' ? ISRC_VALS[+a.value] : DEP[p.t] ? DEP_VALS[+a.value] : +a.value; $('o-pp-v1').textContent = p.t === 'bulb' ? BV[p.v1 | 0] + ' V' : p.t === 'photo' || p.t === 'ldr' ? p.v1 + ' %' : p.t === 'zener' ? ZV[p.v1 | 0] + ' V' : p.t === 'photo' ? p.v1 + ' %' : p.t === 'xf' ? '1 : ' + XR[p.v1 | 0] : p.t === 'ramp' ? p.v1 + ' V' : p.t === 'ac' ? fmtAC(p.v1) : p.t === 'dc' ? p.v1.toFixed(1) + ' V' : p.t === 'isrc' ? fmtI(p.v1) : DEP[p.t] ? fmtDep(p) : (p.t === 'R' || p.t === 'pot') ? fmtR(resVal(p.v1)) : p.t === 'L' ? fmtL(indVal(p.v1)) : p.t === 'uno' ? p.v1 * 100 + ' ms' : p.t === 'opamp' ? OA_TYPES[+a.value].name : fmtC(capVal(p.v1)); }
       if (b){ p.v2 = +b.value; $('o-pp-v2').textContent = p.v2 + (p.t === 'ramp' ? ' s' : p.t === 'pot' ? ' %' : ' Hz'); } };
     ['pp-v1', 'pp-v2'].forEach(id => { const i = $(id); if (i) i.addEventListener('input', () => { upd(); presetDirty = true; renderBoard(); buildExplain(); rebuild(p.t === 'pot' && id === 'pp-v2' ? 'tweak' : 'values'); pushSnapshot(); }); });
     upd();
+    const swt = $('pp-swt'); if (swt) swt.addEventListener('change', () => { p.v1 = +swt.value; p.on = false; presetDirty = true; renderBoard(); renderProps(); buildExplain(); rebuild('values'); pushSnapshot(); });
+    const swf = $('pp-swflip'); if (swf) swf.onclick = () => swAct(p, true);
     const ledSel = $('pp-led'); if (ledSel) ledSel.addEventListener('change', () => { p.v1 = ledSel.value; presetDirty = true; renderBoard(); buildExplain(); rebuild('values'); pushSnapshot(); });
     if ($('pp-code')) $('pp-code').onclick = () => openCode(p.id);
     if ($('pp-rot')) $('pp-rot').onclick = rotSel; $('pp-del').onclick = delSel; return;
@@ -2762,7 +2898,7 @@ for (const [id, arr, key] of [['sc-td', TD, 'td'], ['sc-v1', VD, 'v1'], ['sc-v2'
 /* transport + tabs */
 function setPaused(p){ status = p ? 'paused' : (status === 'stopped' ? 'stopped' : 'running'); if (status === 'running'){ gsel = null; const h = $('xhair'); if (h) h.setAttribute('d', ''); renderBoard(); } $('btn-pause').setAttribute('aria-pressed', String(status === 'paused')); }
 $('btn-play').addEventListener('click', () => { if (wiring) cancelWiring(); status = 'running'; setPaused(false); rebuild('reset'); });
-$('btn-stop').addEventListener('click', () => { status = 'stopped'; $('btn-pause').setAttribute('aria-pressed', 'false'); S.t = 0; S.cap = {}; S.il = {}; S.vbe = {}; S.vbc = {}; S.fet = {}; S.mv = {}; S.vd = {}; S.cur = {}; S.lit = {}; S.uno = {}; S.unoPow = {}; S.unoVin = {}; S.unoT0 = {}; S.oa = {}; S.oaR = {}; S.oaVi = {}; S.vm = {}; S.fb = {}; S.tftV = {}; clearBuf(); updateLive(); drawScope(); renderMeas(true); });
+$('btn-stop').addEventListener('click', () => { status = 'stopped'; $('btn-pause').setAttribute('aria-pressed', 'false'); S.t = 0; S.cap = {}; S.il = {}; S.vbe = {}; S.vbc = {}; S.fet = {}; S.mv = {}; S.vd = {}; S.vzw = {}; S.q5 = {}; S.v5 = {}; S.pb = {}; S.bu = {}; S.br = {}; S.lt = {}; S.cur = {}; S.lit = {}; S.uno = {}; S.unoPow = {}; S.unoVin = {}; S.unoT0 = {}; S.oa = {}; S.oaR = {}; S.oaVi = {}; S.vm = {}; S.fb = {}; S.tftV = {}; clearBuf(); updateLive(); drawScope(); renderMeas(true); });
 $('btn-pause').addEventListener('click', () => { if (status === 'stopped') return; setPaused(status !== 'paused'); });
 function tab(which){
   const sim = which === 'sim';
@@ -2778,6 +2914,14 @@ $('example').addEventListener('change', () => load($('example').value));
    main loop
    ========================================================= */
 let last = null;
+function swAct(p, down){
+  S.pb = S.pb || {};
+  if (+p.v1 === 1) S.pb[p.id] = !!down; else if (down) p.on = !p.on;
+  presetDirty = true; renderBoard(); if (sel && sel.k === 'p' && sel.id === p.id) renderProps(); updateLive();
+  if (+p.v1 !== 1 && down) pushSnapshot();
+}
+const swRelease = () => { if (!S.pb) return; let ch = false; for (const id in S.pb) if (S.pb[id]){ S.pb[id] = false; ch = true; } if (ch){ renderBoard(); if (sel && sel.k === 'p') renderProps(); } };
+window.addEventListener('pointerup', swRelease); window.addEventListener('pointercancel', swRelease); window.addEventListener('blur', swRelease);
 function encAct(id, act){
   const s = encState(id); if (!partById(id)) return;
   if (act === 'p') s.q.push({sw:0, ms:140}, {sw:1, ms:80});
