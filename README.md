@@ -1,12 +1,12 @@
-# Circuit Lab
+# SparkBench
 
 A circuit simulator that runs entirely in the browser. Build a circuit by dragging parts onto the board and wiring them up, then press play and watch it run on a real transient solver.
 
-![Circuit Lab with an Arduino oscilloscope example](docs/screenshot.png)
+![SparkBench with an Arduino oscilloscope example](docs/screenshot.png)
 
 ## What it can do
 
-- **Parts:** battery, AC source, current source, sweep source, resistor, potentiometer, capacitor, inductor, diode, LED, NPN and PNP transistors, N and P MOSFETs, N and P JFETs, op-amp, controlled sources, rotary encoder, TFT display, Arduino Uno, breadboard, voltmeter, ammeter, oscilloscope and ground.
+- **Parts:** battery, AC source, current source, sweep source, resistor, potentiometer, capacitor, inductor, diode, Zener diode, LED, photodiode, LDR, bulb, switch and push button, transformer (centre-tapped), 555 timer, NPN and PNP transistors, N and P MOSFETs, N and P JFETs, op-amp, controlled sources, rotary encoder, TFT display, Arduino Uno, breadboard, voltmeter, ammeter, oscilloscope and ground.
 - **Arduino sketches really run.** A small C interpreter runs the code you write (pinMode, digitalWrite, analogRead, TFT drawing and so on), so the sketch decides what the circuit does.
 - **Breadboard.** Holes in the same strip are joined, like the real thing.
 - **21 ready-made examples** with a step by step explanation and the equations for each.
@@ -29,3 +29,11 @@ The equations in the Explain tab load KaTeX from a CDN, so an internet connectio
 
 - Everything is simulated in the browser. There is no backend and nothing is sent anywhere.
 - The solver is a square-law and Ebers-Moll level model. It is meant for learning, not for sign-off of a real design.
+
+## Licence and credits
+
+SparkBench is free software under the [MIT licence](LICENSE). Copyright (c) 2026 Shivam Goyal.
+
+- Fonts: Roboto and Roboto Mono (Apache 2.0), loaded from Google Fonts.
+- Equations: KaTeX (MIT), loaded from cdnjs.
+- SparkBench is an independent project. It is not affiliated with, or endorsed by, Arduino, Wokwi, Tinkercad or any other product named here. Those names belong to their owners and are used only to say what the simulator is compatible with.
