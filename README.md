@@ -43,6 +43,7 @@ Nothing is saved by itself. Open the three-dots menu and:
 
 SparkBench is free software under the [MIT licence](LICENSE). Copyright (c) 2026 Shivam Goyal.
 
+- Built with AI assistance: Shivam Goyal designed and directed the project, and the code was written with the help of Claude, an AI model made by Anthropic. The author tested it and is responsible for it.
 - Fonts: Roboto and Roboto Mono (Apache 2.0), loaded from Google Fonts.
 - Equations: KaTeX (MIT), loaded from cdnjs.
 - SparkBench is an independent project. It is not affiliated with, or endorsed by, Arduino, Wokwi, Tinkercad or any other product named here. Those names belong to their owners and are used only to say what the simulator is compatible with.
