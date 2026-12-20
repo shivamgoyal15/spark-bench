@@ -14,7 +14,7 @@ A circuit simulator that runs entirely in the browser. Build a circuit by draggi
 
 ## Run it
 
-It is one file with no build step and no server. Open `index.html` in a browser.
+The site has two pages: `index.html` is the landing page and `bench.html` is the simulator itself (one file, no build step, no server). Open `index.html` to start, or open `bench.html` to go straight to the bench.
 
 The equations in the Explain tab load KaTeX from a CDN, so an internet connection is needed for those.
 
