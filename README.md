@@ -39,6 +39,10 @@ Nothing is saved by itself. Open the three-dots menu and:
 - **Download circuit (.json)** saves a file you can keep or move to another device, and **Open a circuit file** loads one back.
 - **Download board picture (PNG)** and **Download schematic (PNG)** make high resolution pictures, at least 3200 pixels wide, for lab reports.
 
+## Contact
+
+Questions or ideas: shivamgoyal7c@gmail.com
+
 ## Licence and credits
 
 SparkBench is free software under the [MIT licence](LICENSE). Copyright (c) 2026 Shivam Goyal.
