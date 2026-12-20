@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use SparkBench: a step by step tutorial</title>
+<meta name="description" content="A step by step tutorial for SparkBench: build your first circuit, wire it, run it, measure with the oscilloscope, use Arduino and save your work.">
+<meta property="og:title" content="How to use SparkBench">
+<meta property="og:description" content="Build, wire, run and measure a circuit in your browser, step by step.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='6' fill='%239b34b4'/%3E%3Cpath d='M14.6 3L7.5 14h4.6l-1.3 6.6L18 9.6h-4.6z' fill='%23ffd54f'/%3E%3Cpath d='M4 22.5h18M6.5 22.5v2M19.5 22.5v2' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Roboto+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:Roboto,system-ui,sans-serif;color:#1d1f23;background:#fff;line-height:1.6}
+a{color:#7b2a95}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+.nav{background:#1b1b1b;color:#fff;position:sticky;top:0;z-index:5}
+.nav .wrap{display:flex;align-items:center;justify-content:space-between;height:56px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.05em;color:#fff;text-decoration:none}
+.nav nav{display:flex;gap:22px;align-items:center}
+.nav nav a{color:#d8d8d8;text-decoration:none;font-size:15px}
+.nav nav a:hover{color:#fff}
+.btn{display:inline-block;padding:12px 24px;border-radius:999px;font-weight:700;text-decoration:none;font-size:16px;border:2px solid transparent;transition:transform .12s,background .12s}
+.btn:hover{transform:translateY(-1px)}
+.btn.go{background:#ffd54f;color:#2b2100}
+.btn.go:hover{background:#ffe082}
+.btn.ghost{border-color:rgba(255,255,255,.55);color:#fff}
+.btn.ghost:hover{background:rgba(255,255,255,.1)}
+.nav .btn{padding:8px 18px;font-size:14px;background:#9b34b4;color:#fff}
+.hero{background:radial-gradient(1200px 500px at 70% -10%,#b04acb 0,#7b2a95 45%,#4b1a5c 100%);color:#fff;padding:70px 0 0;overflow:hidden}
+.hero h1{font-size:clamp(34px,5.4vw,58px);line-height:1.08;margin:0 0 16px;font-weight:900;letter-spacing:-.01em;max-width:15em}
+.hero h1 span{color:#ffd54f}
+.hero p.lead{font-size:clamp(17px,2vw,21px);max-width:36em;margin:0 0 28px;color:#f0def6}
+.cta{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.fine{font-size:14px;color:#dcc3e6;margin:0 0 44px}
+.shot{background:#1b1b1b;border-radius:14px 14px 0 0;padding:10px 10px 0;box-shadow:0 -6px 40px rgba(0,0,0,.35);max-width:960px;margin:0 auto}
+.shot .dots{display:flex;gap:6px;padding:2px 6px 9px}
+.shot .dots i{width:10px;height:10px;border-radius:50%;background:#555;display:block}
+.shot img{display:block;width:100%;height:auto;border-radius:6px 6px 0 0}
+section{padding:72px 0}
+section.alt{background:#f6f1f8}
+h2{font-size:clamp(26px,3.4vw,36px);margin:0 0 10px;line-height:1.2}
+.sub{color:#555b63;max-width:40em;margin:0 0 36px;font-size:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}
+.card{background:#fff;border:1px solid #e6dcec;border-radius:14px;padding:22px}
+section.alt .card{border-color:#e0d3e8}
+.card h3{margin:12px 0 6px;font-size:19px}
+.card p{margin:0;color:#4a4f57;font-size:16px}
+.ico{width:42px;height:42px;border-radius:11px;background:#f1e3f6;display:grid;place-items:center}
+.ico svg{width:24px;height:24px;stroke:#7b2a95;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px;padding:0;list-style:none;margin:0}
+.steps li{counter-increment:s;position:relative;padding-top:54px}
+.steps li:before{content:counter(s);position:absolute;top:0;left:0;width:42px;height:42px;border-radius:50%;background:#9b34b4;color:#fff;font-weight:800;font-size:20px;display:grid;place-items:center}
+.steps h3{margin:0 0 4px;font-size:19px}
+.steps p{margin:0;color:#4a4f57}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.parts h3{margin:0 0 10px;font-size:17px;color:#4b1a5c}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chips span{background:#fff;border:1px solid #dccbe5;border-radius:999px;padding:4px 12px;font-size:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:36px;align-items:start}
+ul.tick{padding:0;margin:0;list-style:none}
+ul.tick li{padding-left:30px;position:relative;margin:0 0 10px}
+ul.tick li:before{content:"";position:absolute;left:2px;top:7px;width:14px;height:8px;border-left:3px solid #9b34b4;border-bottom:3px solid #9b34b4;transform:rotate(-45deg)}
+.note{background:#fff8e1;border:1px solid #f1deaa;border-radius:12px;padding:16px 18px;color:#4a3b00}
+.final{background:#1b1b1b;color:#fff;text-align:center}
+.final h2{color:#fff}
+.final p{color:#cfcfcf;margin:0 auto 26px;max-width:32em;font-size:18px}
+footer{background:#111;color:#a9a9a9;font-size:14px;padding:30px 0}
+footer a{color:#d5b4e2}
+footer p{margin:4px 0}
+@media (max-width:640px){.nav nav a.hide{display:none}.hero{padding-top:48px}section{padding:52px 0}}
+.page{padding:48px 22px 20px}
+.page h1{font-size:clamp(32px,4.6vw,48px);margin:0 0 10px;line-height:1.1;font-weight:900}
+.page .lead{font-size:19px;color:#555b63;max-width:42em;margin:0 0 26px}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px;padding:0;list-style:none}
+.toc a{display:block;background:#f1e3f6;color:#4b1a5c;border-radius:999px;padding:6px 14px;font-size:14px;text-decoration:none;font-weight:500}
+.toc a:hover{background:#e6cdf0}
+.tut{padding:40px 0;border-top:1px solid #eee}
+.tut h2{font-size:clamp(24px,3vw,30px)}
+.tut p,.tut li{max-width:44em;font-size:17px}
+.tut ol,.tut ul{padding-left:22px}
+.tut li{margin:0 0 8px}
+figure{margin:20px 0;max-width:720px}
+figure img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #ddd}
+figcaption{font-size:14px;color:#666;margin-top:6px}
+kbd{background:#f2f2f2;border:1px solid #ccc;border-bottom-width:2px;border-radius:5px;padding:1px 7px;font:500 14px Roboto Mono,monospace}
+.pill{display:inline-block;background:#9b34b4;color:#fff;border-radius:999px;padding:1px 10px;font-size:14px;font-weight:700}
+table.k{border-collapse:collapse;margin:10px 0;font-size:16px}
+table.k td,table.k th{border:1px solid #e0d3e8;padding:8px 12px;text-align:left;vertical-align:top}
+table.k th{background:#f6f1f8}
+.tip{background:#f1f8e9;border:1px solid #cfe5b5;border-radius:12px;padding:14px 18px;color:#2f4a12;margin:16px 0;max-width:44em}
+</style><script data-goatcounter="https://shivamgoyal.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#9b34b4"/><path d="M14.6 3L7.5 14h4.6l-1.3 6.6L18 9.6h-4.6z" fill="#ffd54f" stroke="#fff4c2" stroke-width=".6" stroke-linejoin="round"/><path d="M4 22.5h18M6.5 22.5v2M19.5 22.5v2" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>SPARKBENCH</a>
+    <nav><a class="hide" href="index.html">Home</a><a class="hide" href="tutorial.html">How to use</a><a class="btn" href="bench.html">Open the bench</a></nav>
+  </div>
+</header>
+<main>
+<div class="wrap page">
+  <h1>How to use SparkBench</h1>
+  <p class="lead">A short tutorial, from your first circuit to saving your work. Open the bench in another tab and follow along. Nothing here needs an install or an account.</p>
+  <ul class="toc">
+    <li><a href="#first">Your first circuit</a></li><li><a href="#tour">The screen</a></li><li><a href="#parts">Adding parts</a></li><li><a href="#wires">Wiring</a></li><li><a href="#run">Running</a></li><li><a href="#measure">Measuring</a></li><li><a href="#examples">Examples and Explain</a></li><li><a href="#arduino">Arduino</a></li><li><a href="#light">Light and switches</a></li><li><a href="#save">Saving and downloading</a></li><li><a href="#keys">Shortcuts</a></li><li><a href="#help">If something goes wrong</a></li>
+  </ul>
+  <p style="margin:18px 0 0"><a class="btn go" href="bench.html" target="_blank" rel="noopener">Open the bench in a new tab</a></p>
+</div>
+
+<div class="wrap">
+
+<section class="tut" id="first" style="padding-top:34px">
+  <h2>1. Your first circuit: an LED with a resistor</h2>
+  <p>The quickest way to feel how it works is to look at a finished circuit first, then build one yourself.</p>
+  <ol>
+    <li>Open the bench. At the top right, open the <b>Example</b> list and choose <b>6 · LED with resistor</b>.</li>
+    <li>Press the green <span class="pill">play</span> button. The LED lights up and the oscilloscope at the bottom starts drawing.</li>
+    <li>Click the resistor and change its value. A bigger resistor makes the LED dimmer. A very small one gives the warning "Too much LED current", because a real LED would burn out.</li>
+  </ol>
+  <figure><img src="docs/tut-led.png" alt="SparkBench running the LED with resistor example" loading="lazy"><figcaption>The LED example running. The toolbar is at the top left of the board, the oscilloscope is at the bottom.</figcaption></figure>
+  <p><b>Now build it yourself.</b> Choose <b>Blank board</b> from the Example list and do this:</p>
+  <ol>
+    <li>Press the blue <b>+</b> and add a <b>Battery</b>, a <b>Resistor</b>, an <b>LED</b> and a <b>Ground</b>. Each part appears on the board. Drag them where you want.</li>
+    <li>Draw wires: click the battery's <b>+</b> pin, then click one pin of the resistor. Click the other pin of the resistor, then the LED's anode (the + side). Connect the LED's other pin back to the battery's <b>−</b> pin. (In the LED symbol the bar marks the cathode, the side that goes toward −.)</li>
+    <li>Connect the battery's <b>−</b> pin to the <b>Ground</b> part. Every circuit needs one, as the 0 V reference.</li>
+    <li>Press <b>play</b>. If the LED does not light, check that it is not turned the wrong way round (press <kbd>R</kbd> with it selected to rotate it).</li>
+  </ol>
+  <div class="tip">Start with a resistor of a few hundred ohms (for example 330 Ω) with a 5 V battery. That is a safe value for a red LED.</div>
+</section>
+
+<section class="tut" id="tour">
+  <h2>2. The screen</h2>
+  <ul>
+    <li><b>Example</b> list (top right): loads a ready-made circuit. <b>Blank board</b> is first in the list.</li>
+    <li><b>Build &amp; simulate</b> and <b>Explain</b> tabs: the board, or the written explanation, equations and schematic for the circuit.</li>
+    <li>Round buttons on the board, left to right: <b>play</b> (start again from zero), <b>stop</b>, <b>pause</b>, <b>+</b> (add a part) and <b>⋮</b> (more). When you select a part, <b>rotate</b> and <b>delete</b> buttons appear too.</li>
+    <li>Round buttons at the right edge: zoom in, zoom out, dark background, grid style, and <b>fit</b> (shows all your parts on screen).</li>
+    <li>Bottom left: the <b>oscilloscope</b> and the <b>V–I plot</b>. Bottom right: the <b>Settings</b> panel, which shows a part's values when you click it.</li>
+  </ul>
+  <figure><img src="docs/tut-menu.png" alt="The three-dots menu" loading="lazy"><figcaption>The <b>⋮</b> menu: save, saved circuits, downloads, and pictures.</figcaption></figure>
+</section>
+
+<section class="tut" id="parts">
+  <h2>3. Adding and changing parts</h2>
+  <ol>
+    <li>Press the blue <b>+</b>. A list of parts opens. Use the search box ("transistor", "555") or the tabs: Sources, Passive, Semiconductors, Boards, Measure.</li>
+    <li>Click a part to put it on the board. Drag it to move it.</li>
+    <li>Click a part to change its value in the <b>Settings</b> panel: battery voltage, resistance, capacitance, an AC source's size and frequency, and so on.</li>
+    <li>Press <kbd>R</kbd> to rotate the selected part. Press <kbd>Delete</kbd>, or double-click the part, to remove it.</li>
+    <li>To move several parts together, drag on empty space to draw a dashed box around them, then drag any boxed part.</li>
+  </ol>
+  <figure><img src="docs/tut-add.png" alt="The Add a part list" loading="lazy"><figcaption>The <b>Add a part</b> list, with search and category tabs.</figcaption></figure>
+  <p>Parts include batteries, AC, current and sweep sources, resistors, a potentiometer, capacitors and inductors, diodes, Zener diodes and LEDs, transistors, MOSFETs and JFETs, an op-amp, a transformer, a 555 timer, switches, a bulb, light sensors, an Arduino Uno with a TFT display, and measuring parts.</p>
+</section>
+
+<section class="tut" id="wires">
+  <h2>4. Wiring</h2>
+  <ol>
+    <li>Click a <b>pin</b> (the small circle at the end of a part) to start a wire.</li>
+    <li>Click empty spots on the board to add bends if you want the wire to go around something.</li>
+    <li>Click another pin to finish. You can also just drag from one pin to another.</li>
+    <li>To end a wire in the middle of nowhere, double-click an empty spot or press <kbd>Enter</kbd>. <kbd>Shift</kbd> + click on empty space starts a wire from a free point. <kbd>Esc</kbd> cancels.</li>
+    <li>Delete a wire by double-clicking it, or select it and press <kbd>Delete</kbd>.</li>
+  </ol>
+  <div class="tip">Pins that sit exactly on top of each other are joined automatically, so you do not need a wire between two parts that touch.</div>
+</section>
+
+<section class="tut" id="run">
+  <h2>5. Running the circuit</h2>
+  <ul>
+    <li><b>Play</b> starts the simulation from zero. <b>Pause</b> freezes it and <b>Stop</b> ends it.</li>
+    <li>While it is <b>running</b>, parts and wires are locked, so nothing moves by accident. You can still turn knobs, move sliders and flip switches. Press <b>Pause</b> or <b>Stop</b> to move things or rewire.</li>
+    <li>The clock at the top right shows how much circuit time has passed. It says <b>real time</b> when the simulation keeps up, or <b>slow motion</b> when a fast circuit is shown slowed down.</li>
+    <li>A message bar tells you what is missing: no Ground, no power source, or no oscilloscope yet.</li>
+  </ul>
+</section>
+
+<section class="tut" id="measure">
+  <h2>6. Measuring</h2>
+  <ul>
+    <li><b>Oscilloscope.</b> Add it from the <b>+</b> list (Measure). Wire <b>1+</b> to the point you want to look at. If you leave <b>1−</b> empty, it is tied to ground for you. Channel 2 works the same way.</li>
+    <li>Use the <b>Time</b> list (ms per division) and the <b>CH1</b> and <b>CH2</b> lists (volts per division) under the screen to zoom the picture. The <b>position</b> sliders move each trace up and down, and <b>Centre</b> puts them back.</li>
+    <li><b>V–I plot.</b> Switch to this tab to draw one voltage against another, such as a diode's curve. The Diode V–I examples show how.</li>
+    <li><b>Voltmeter</b> goes across a part (in parallel). <b>Ammeter</b> goes in the wire (in series).</li>
+  </ul>
+</section>
+
+<section class="tut" id="examples">
+  <h2>7. Examples and the Explain tab</h2>
+  <p>The Example list has 20 ready-made circuits: rectifiers, filters, a voltage divider, LEDs, diode and transistor characteristics, amplifiers, current sources, dependent sources, a MOSFET switch and a breadboard circuit. Load one, press play, and then open the <b>Explain</b> tab. It gives a step by step reading of the circuit, the equations that apply, and a <b>schematic</b> drawn from whatever is on your board right now, so you can use it to check your own wiring.</p>
+  <p>If you change an example, the note on the Explain tab says so. <b>⋮ → Reset this example</b> puts it back.</p>
+</section>
+
+<section class="tut" id="arduino">
+  <h2>8. Arduino</h2>
+  <ol>
+    <li>Add an <b>Arduino Uno</b> from the <b>+</b> list (Boards).</li>
+    <li>Power it: connect a battery's <b>+</b> to <b>VIN</b> (6 to 12 V) and its <b>−</b> to <b>GND</b>. The green ON light comes on.</li>
+    <li>Once an Arduino is on the board, a <b>&lt;/&gt;</b> button appears in the toolbar. Press it to open the code panel, which has examples (Blink, Fast blink, Traffic light and more).</li>
+    <li>Edit the sketch, press <b>Upload and run</b>, and wire LEDs to the pins your sketch uses.</li>
+  </ol>
+</section>
+
+<section class="tut" id="light">
+  <h2>9. Light sensors, the bulb, switches and the 555</h2>
+  <ul>
+    <li><b>Room light.</b> The photodiode and the LDR each have a <b>Room light</b> slider. More light lowers the LDR's resistance, and makes the photodiode pass a current. Connect a photodiode <b>backwards</b> (reverse-biased) so it can pass that current.</li>
+    <li><b>Bulb.</b> It glows brighter with more current, takes a moment to warm up, and lights up any photodiode or LDR placed near it on the board. Try a bulb, an LDR and a battery together.</li>
+    <li><b>Switch or push button.</b> Click its lever to switch it. This works while the simulation is running.</li>
+    <li><b>555 timer.</b> Wire it as an astable (blinking) or monostable (one pulse) circuit with resistors and a capacitor. A small dot on the chip shows the output state.</li>
+  </ul>
+</section>
+
+<section class="tut" id="save">
+  <h2>10. Saving, downloading and pictures</h2>
+  <p>SparkBench never saves by itself, so you decide what to keep. Everything is in the <b>⋮</b> menu (the three dots, next to the blue <b>+</b>).</p>
+
+  <h3>Save a circuit in your browser</h3>
+  <ol>
+    <li>Open <b>⋮ → Save circuit…</b>.</li>
+    <li>Type a name, for example "Bridge rectifier", and click <b>Save current circuit</b>. If you use a name that already exists, that circuit is replaced.</li>
+  </ol>
+
+  <h3>Open, download or delete a saved circuit</h3>
+  <ol>
+    <li>Open <b>⋮ → Saved circuits</b>. You see every circuit you saved, with the time and the number of parts and wires.</li>
+    <li><b>Open</b> puts that circuit on the board. <b>Download</b> saves it as a file on your device. <b>Delete</b> removes it (click it twice: it asks "Sure?" first).</li>
+    <li>You can save a new circuit from the same window, using the name box at the top.</li>
+  </ol>
+
+  <h3>Download a circuit as a file, and open it again</h3>
+  <ol>
+    <li><b>⋮ → Download circuit (.json)</b> saves the circuit on your board as a small file. It keeps the parts, wires, values, switch positions, scope settings and any Arduino code.</li>
+    <li>To load it later, or on another device, use <b>⋮ → Open a circuit file</b> and pick the file. On a phone, the file goes to your Downloads or Files app.</li>
+  </ol>
+  <p>A downloaded file is the safest backup. It is yours, it works on any device, and you can send it to a friend or a teacher, who can open it in SparkBench.</p>
+
+  <h3>Download pictures for your lab record</h3>
+  <ul>
+    <li><b>⋮ → Download board picture (PNG)</b> gives the board as it looks now, with its colours, the glowing LEDs and the dark background if you turned it on.</li>
+    <li><b>⋮ → Download schematic (PNG)</b> gives a clean black and white schematic on a white background. This is the one to paste into a report.</li>
+    <li>Both are high resolution (at least 3200 pixels wide), so they stay sharp when printed.</li>
+  </ul>
+
+  <table class="k">
+    <tr><th>Menu choice</th><th>Where it goes</th><th>Use it for</th></tr>
+    <tr><td>Save circuit…, Saved circuits</td><td>Inside your browser</td><td>Quick access while you work</td></tr>
+    <tr><td>Download circuit (.json)</td><td>A file on your device</td><td>Backups, sharing, other devices</td></tr>
+    <tr><td>Download board picture, Download schematic</td><td>A PNG file on your device</td><td>Reports and presentations</td></tr>
+  </table>
+  <div class="tip">Saved circuits stay in your browser on that device. Clearing the browser's site data, or using a private window, deletes or hides them, so download the ones that matter.</div>
+</section>
+
+<section class="tut" id="keys">
+  <h2>11. Shortcuts</h2>
+  <table class="k">
+    <tr><th>Do this</th><th>To</th></tr>
+    <tr><td><kbd>R</kbd></td><td>Rotate the selected part</td></tr>
+    <tr><td><kbd>Delete</kbd></td><td>Delete the selected part or wire</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Cancel a wire you are drawing</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>End the wire you are drawing where the pointer is</td></tr>
+    <tr><td><kbd>Space</kbd> + drag</td><td>Move around the board</td></tr>
+    <tr><td>Mouse wheel, <kbd>Shift</kbd> + wheel</td><td>Scroll up and down, or sideways</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + wheel, or pinch</td><td>Zoom</td></tr>
+  </table>
+</section>
+
+<section class="tut" id="help">
+  <h2>12. If something goes wrong</h2>
+  <table class="k">
+    <tr><th>You see</th><th>What to do</th></tr>
+    <tr><td>"Add a Ground part"</td><td>Add a <b>Ground</b> and connect it to the negative side of your source.</td></tr>
+    <tr><td>"No power yet"</td><td>Add a battery or an AC source and wire it in.</td></tr>
+    <tr><td>"The solver got stuck"</td><td>Look for a source wired straight across itself, or a part with a pin left loose.</td></tr>
+    <tr><td>"The Arduino has no power"</td><td>Battery <b>+</b> to <b>VIN</b> (6 to 12 V), battery <b>−</b> to <b>GND</b>.</td></tr>
+    <tr><td>"Too much LED current"</td><td>Use a bigger resistor in series with the LED.</td></tr>
+    <tr><td>The scope shows a flat line</td><td>Check that <b>1+</b> is wired to a point that changes, and that the circuit is running.</td></tr>
+    <tr><td>You cannot move a part</td><td>The simulation is running. Press <b>Pause</b> or <b>Stop</b> first.</td></tr>
+  </table>
+  <div class="note" style="margin-top:20px">SparkBench is a learning tool, and its models are simple. Do not use the results to sign off a real design. Questions or ideas? Write to <a href="mailto:shivamgoyal7c@gmail.com">shivamgoyal7c@gmail.com</a>.</div>
+</section>
+
+</div>
+
+<section class="final">
+  <div class="wrap">
+    <h2>Ready to try it?</h2>
+    <p>Open the bench, pick an example or start with a blank board, and press play.</p>
+    <a class="btn go" href="bench.html">Open the bench</a>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <p><b style="color:#eee">SparkBench</b> · free and open source under the <a href="https://github.com/shivamgoyal15/spark-bench/blob/main/LICENSE">MIT licence</a> · Copyright (c) 2026 Shivam Goyal</p>
+    <p>Fonts: Roboto and Roboto Mono (Apache 2.0). Equations: KaTeX (MIT). <a href="https://github.com/shivamgoyal15/spark-bench">Source code on GitHub</a>.</p>
+    <p>Built with AI assistance. Designed and directed by Shivam Goyal.</p>
+    <p>Questions or ideas? Write to <a href="mailto:shivamgoyal7c@gmail.com">shivamgoyal7c@gmail.com</a>.</p>
+    <p>Visits are counted anonymously with GoatCounter. No cookies, and nothing personal is collected.</p>
+    <p>An independent project. Not affiliated with or endorsed by Arduino, Wokwi or Tinkercad.</p>
+  </div>
+</footer>
+</body>
+</html>
