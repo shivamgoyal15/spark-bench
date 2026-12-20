@@ -224,9 +224,12 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
     <div class="clock"><span id="clock">00:00:00.000</span><span id="slow"></span></div>
     <aside class="parts" id="menu-add" hidden></aside>
     <div class="menu small" id="menu-more" hidden>
+      <button id="m-save"><span>Save circuit to a file</span></button>
+      <button id="m-open"><span>Open a circuit file</span></button>
       <button id="m-reset"><span>Reset this example</span></button>
       <button id="m-clear"><span>Clear the board</span></button>
     </div>
+    <input type="file" id="file-open" accept=".json,.sparkbench,application/json" hidden>
     <div id="gbg" style="position:absolute;inset:0;pointer-events:none"></div>
     <div class="scroller"><svg id="board" viewBox="0 0 880 420" role="application" aria-label="Circuit board. Drag parts, drag from a pin to another pin to draw a wire."></svg></div>
     <div id="wirehint" hidden style="position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:#333;color:#fff;font-size:13px;padding:7px 12px;border-radius:6px;z-index:20;pointer-events:none;white-space:nowrap">Click = bend &nbsp;·&nbsp; click a pin = finish &nbsp;·&nbsp; <b>Enter</b>, right-click or double-click = end here &nbsp;·&nbsp; Esc = cancel</div>
@@ -3276,6 +3279,39 @@ function load(key){
   resetView(); renderBoard(); renderProps(); buildExplain(); rebuild('reset'); updateLive(); pushSnapshot();
   if (key === 'blink') openCode('u1'); else if (!$('codepane').hidden) closeCode();
 }
+
+/* ---- save to a file / open from a file ---- */
+function toast(msg){ const t = $('gridtoast'); if (!t) return; t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 2600); }
+function saveFile(){
+  const data = {app:'SparkBench', version:1, saved:new Date().toISOString(), M, presetKey, presetDirty, ideal, SC, seq:wireSeq};
+  const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
+  const name = 'sparkbench-circuit-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.json';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Saved ' + name);
+}
+function openData(d){
+  if (!d || d.app !== 'SparkBench' || !d.M || !Array.isArray(d.M.parts) || !Array.isArray(d.M.wires)) throw new Error('This is not a SparkBench circuit file.');
+  for (const p of d.M.parts) if (!p || !PT[p.t] || typeof p.x !== 'number' || typeof p.y !== 'number') throw new Error('The file has a part this version does not know.');
+  M = {parts:d.M.parts, wires:d.M.wires}; sel = null;
+  presetKey = EXAMPLES[d.presetKey] ? d.presetKey : 'custom'; presetDirty = !!d.presetDirty; ideal = !!d.ideal;
+  Object.assign(SC, d.SC || {}); wireSeq = Math.max(+d.seq || 0, M.wires.length + 100);
+  $('example').value = presetKey;
+  for (const [id, key] of [['sc-td', 'td'], ['sc-v1', 'v1'], ['sc-v2', 'v2']]) $(id).value = SC[key];
+  for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){ $(id).value = SC[key] || 0; $('o-' + id).textContent = String(SC[key] || 0); }
+  resetView(); renderBoard(); renderProps(); buildExplain(); rebuild('reset'); updateLive();
+  if (presetKey !== 'blink' && !$('codepane').hidden) closeCode();
+}
+function openFile(f){
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { try { openData(JSON.parse(r.result)); toast('Opened ' + f.name); } catch (e) { toast(e.message && e.message.length < 80 ? e.message : 'Could not open that file.'); } };
+  r.onerror = () => toast('Could not read that file.');
+  r.readAsText(f);
+}
+$('m-save').addEventListener('click', () => { closeMenus(); saveFile(); });
+$('m-open').addEventListener('click', () => { closeMenus(); $('file-open').value = ''; $('file-open').click(); });
+$('file-open').addEventListener('change', e => openFile(e.target.files[0]));
 const hot = window.claude && window.claude.hot;
 function pushSnapshot(){ /* snapshot is registered once below and reads live state */ }
 if (hot && hot.snapshot) hot.snapshot(() => ({M, presetKey, presetDirty, ideal, SC, seq:wireSeq}));

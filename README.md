@@ -30,6 +30,10 @@ The equations in the Explain tab load KaTeX from a CDN, so an internet connectio
 - Everything is simulated in the browser. There is no backend and nothing is sent anywhere.
 - The solver is a square-law and Ebers-Moll level model. It is meant for learning, not for sign-off of a real design.
 
+## Saving your work
+
+Open the three-dots menu and choose **Save circuit to a file** to download your circuit as a `.json` file. Choose **Open a circuit file** later to load it back.
+
 ## Licence and credits
 
 SparkBench is free software under the [MIT licence](LICENSE). Copyright (c) 2026 Shivam Goyal.
