@@ -2,14 +2,14 @@
 
 A circuit simulator that runs entirely in the browser. Build a circuit by dragging parts onto the board and wiring them up, then press play and watch it run on a real transient solver.
 
-![SparkBench with an Arduino oscilloscope example](docs/screenshot.png)
+![SparkBench running a bridge rectifier with a filter](docs/screenshot.png)
 
 ## What it can do
 
 - **Parts:** battery, AC source, current source, sweep source, resistor, potentiometer, capacitor, inductor, diode, Zener diode, LED, photodiode, LDR, bulb, switch and push button, transformer (centre-tapped), 555 timer, NPN and PNP transistors, N and P MOSFETs, N and P JFETs, op-amp, controlled sources, rotary encoder, TFT display, Arduino Uno, breadboard, voltmeter, ammeter, oscilloscope and ground.
 - **Arduino sketches really run.** A small C interpreter runs the code you write (pinMode, digitalWrite, analogRead, TFT drawing and so on), so the sketch decides what the circuit does.
 - **Breadboard.** Holes in the same strip are joined, like the real thing.
-- **21 ready-made examples** with a step by step explanation and the equations for each.
+- **20 ready-made examples** with a step by step explanation and the equations for each.
 - Wires can start and end anywhere, boxes can select and move whole circuits, and the board has a snap grid with alignment guides.
 
 ## Run it

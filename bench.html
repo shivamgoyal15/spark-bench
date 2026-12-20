@@ -179,6 +179,7 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
   <div class="pick">
     <label for="example">Example</label>
     <select id="example">
+      <option value="custom">Blank board</option>
       <option value="half">1 · Half-wave rectifier</option>
       <option value="bridge">2 · Full-wave bridge rectifier</option>
       <option value="filter">3 · Bridge with filter capacitor</option>
@@ -197,10 +198,8 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
       <option value="isrcBJT">16 · Current source into a transistor base</option>
       <option value="vcvs">17 · Voltage-controlled voltage source</option>
       <option value="cccs">18 · Current-controlled current source</option>
-      <option value="scopeTft">19 · Arduino oscilloscope with op-amp and TFT</option>
-      <option value="nmosSw">20 · N-MOSFET switch with a gate sweep</option>
-      <option value="bbLed">21 · LED circuit on a breadboard</option>
-      <option value="custom">Blank board</option>
+      <option value="nmosSw">19 · N-MOSFET switch with a gate sweep</option>
+      <option value="bbLed">20 · LED circuit on a breadboard</option>
     </select>
   </div>
 </header>
@@ -1644,26 +1643,6 @@ const EXAMPLES = {
   blink:{ name:'Arduino blink', td:8, build:() => ({
     parts:[{id:'u1',t:'uno',x:300,y:270,rot:0},{id:'r1',t:'R',x:300,y:110,rot:0,v1:16},{id:'led1',t:'LED',x:440,y:110,rot:0,v1:'red'},{id:'s1',t:'scope',x:700,y:140,rot:0},{id:'b1',t:'dc',x:460,y:370,rot:0,v1:9}],
     wires:[['b1.a','u1.vin',[[420,335]]],['b1.b','u1.gnd3',[[500,400],[320,400]]],['u1.d13','r1.a',[[200,110]]],['r1.b','led1.a'],['led1.b','u1.gnd',[[480,60],[180,60]]],['s1.c1p','r1.a',[[640,190],[260,190]]],['s1.c2p','led1.a',[[720,180],[400,180]]]] }) },
-  scopeTft:{ name:'Arduino oscilloscope with op-amp and TFT', td:7, build:() => ({
-    parts:[{id:'u1',t:'uno',x:400,y:260,rot:0,code:SCOPE_SKETCH},{id:'tft1',t:'tft',x:900,y:260,rot:0},
-      {id:'enc1',t:'enc',x:500,y:125,rot:0},
-      {id:'b1',t:'dc',x:600,y:420,rot:0,v1:9},{id:'g4',t:'gnd',x:640,y:460,rot:0},
-      {id:'v1',t:'ac',x:80,y:520,rot:90,v1:12,v2:50},{id:'g1',t:'gnd',x:80,y:600,rot:0},
-      {id:'rin',t:'R',x:180,y:480,rot:0,v1:48},{id:'rf',t:'R',x:300,y:400,rot:0,v1:39},{id:'oa1',t:'opamp',x:300,y:500,rot:0,v1:0},{id:'g5',t:'gnd',x:300,y:560,rot:0},
-      {id:'r1',t:'R',x:340,y:600,rot:0,v1:32},{id:'r2',t:'R',x:260,y:640,rot:90,v1:30},{id:'g3',t:'gnd',x:260,y:700,rot:0},
-      {id:'rs',t:'R',x:460,y:460,rot:90,v1:20},{id:'dh',t:'D',x:420,y:420,rot:180},{id:'dl',t:'D',x:500,y:420,rot:180},{id:'g8',t:'gnd',x:540,y:470,rot:0},
-      {id:'dh2',t:'D',x:220,y:440,rot:270},{id:'dl2',t:'D',x:220,y:520,rot:270},{id:'g9',t:'gnd',x:220,y:590,rot:0}],
-    wires:[['b1.a','u1.vin',[[560,380],[440,380]]],['b1.b','g4.g'],
-      ['u1.d13','tft1.sck',[[300,22],[760,22],[760,300]]],['u1.d11','tft1.mosi',[[340,34],[740,34],[740,280]]],
-      ['u1.d10','tft1.cs',[[360,46],[720,46],[720,220]]],['u1.d9','tft1.dc',[[380,58],[700,58],[700,260]]],
-      ['u1.gnd','tft1.gnd',[[280,10],[780,10],[780,200]]],
-      ['u1.v5','tft1.led',[[380,350],[660,350],[660,320]]],['tft1.led','tft1.rst',[[660,320],[660,240]]],['tft1.rst','tft1.vcc',[[660,240],[660,180]]],
-      ['v1.a','rin.a'],['v1.b','g1.g'],['rin.b','oa1.n'],['rf.a','oa1.n'],['rf.b','oa1.o'],
-      ['oa1.p','r2.a'],['r1.a','r2.a'],['r1.b','u1.v5'],['r2.b','g3.g'],['oa1.vcc','u1.v5',[[380,460]]],
-      ['u1.d4','enc1.sw'],['u1.d3','enc1.dt'],['u1.d2','enc1.clk'],['u1.d6','enc1.gnd'],['u1.d5','enc1.vcc'],
-      ['oa1.vee','g5.g'],
-      ['oa1.o','rs.b',[[460,500]]],['rs.a','u1.a0'],['dh.b','u1.v5'],['dl.a','g8.g'],
-      ['dh2.b','u1.v5',[[220,360],[380,360]]],['dl2.a','g9.g']] }) },
   diodeVI:{ name:'Diode V–I characteristic', td:3, mode:'vi', build:() => ({
     parts:[{id:'w1',t:'ramp',x:100,y:200,rot:90,v1:5,v2:6},{id:'r1',t:'R',x:240,y:160,rot:0,v1:16},{id:'am1',t:'am',x:400,y:160,rot:0},{id:'d1',t:'D',x:520,y:200,rot:90},{id:'vm1',t:'vm',x:640,y:200,rot:90},{id:'g1',t:'gnd',x:100,y:280,rot:0}],
     wires:[['w1.a','r1.a'],['r1.b','am1.a'],['am1.b','d1.a'],['d1.b','w1.b'],['vm1.a','d1.a'],['vm1.b','d1.b'],['w1.b','g1.g']] }) },
@@ -3116,23 +3095,6 @@ const EXPL = {
     eqs:[{tex:tex`I_D=K\left(V_{GS}-V_T\right)^2`, note:'The drain current once the MOSFET is on and the drain voltage is high enough. V_T is about 2 V here. Below V_T the current is zero.'},
       {tex:tex`V_D=V_{DD}-I_D\,R_D`, note:'The drain voltage is what is left of the battery after the voltage lost across the load resistor.'}],
     nums:null },
-  scopeTft:{
-    intro:'This is a small oscilloscope. The Arduino can only measure 0 to 5 V, but the signal you want to see swings between about −12 V and +12 V. An op-amp circuit shrinks and shifts the signal so it fits, the Arduino measures it on pin A0 again and again, and the 2.8 inch TFT draws the result.',
-    steps:['<b>The Arduino needs power.</b> The 9 V battery + goes to VIN and its − to ground. The green ON light comes on and the sketch starts.',
-      '<b>The op-amp is a real chip and needs power.</b> V+ goes to the Arduino 5V pin and V− to ground. The output can never go outside the supply. Click the op-amp and slide the type to LM358: it cannot swing within 1.5 V of the + supply, so the top of the wave gets cut off. A rail-to-rail op-amp like the MCP6002 does not have this problem.',
-      '<b>The op-amp is an inverting amplifier.</b> The input goes through <b>Rin</b>. <b>Rf</b> feeds the output back to the − input. This makes the output move the opposite way to the input, but only by a fraction: Rf divided by Rin.',
-      '<b>The two resistors R1 and R2 make a steady voltage of about 2 V.</b> It goes to the + input of the op-amp. This lifts the whole picture up so that an input of 0 V comes out in the middle of the 0 to 5 V range, near 2.4 V.',
-      '<b>The op-amp output goes to A0.</b> At +12 V in it is near 0.3 V and at −12 V in it is near 4.6 V. Both are inside the range the Arduino can measure. A real op-amp also has a tiny offset error of a fraction of a millivolt, which you can ignore here.',
-      '<b>The TFT is wired like the real library wants.</b> CS to D10, DC to D9, MOSI to D11 and SCK to D13, VCC to 5V and GND to ground. Wrong wires give a white screen.',
-      '<b>The rotary encoder is the control knob.</b> CLK, DT and SW go to D2, D3 and D4. Its + and GND take their power from D5 (set HIGH, so 5 V) and D6 (set LOW, so 0 V): the sketch does that in setup(). Click the arrows on the knob to turn it, or click its middle to press it. The encoder does nothing by itself. The <i>code</i> reads the three pins with digitalRead and decides what a turn or a press means.',
-      '<b>The Arduino really runs the code.</b> The sketch reads A0 (analogRead) 240 times and waits a short time between the readings: that wait is the time per division. It rubs out the old trace, draws the grid and the new trace with tft commands, and writes the numbers. Drawing takes time, like on the real board. Turning the knob changes time per division, volts per division or position, and pressing picks the next setting. Click the Arduino and press Edit code to read it or to change it. GAIN and OFFSET in the code turn A0 volts back into input volts.'],
-    eqs:[{tex:tex`V_{out}=V_{ref}\left(1+\dfrac{R_f}{R_{in}}\right)-\dfrac{R_f}{R_{in}}\,V_{in}`, note:'The op-amp output. The first part is the lift, the second part is the shrunk and flipped input.'},
-      {tex:tex`V_{ref}=5\ \text{V}\times\dfrac{R_2}{R_1+R_2}`, note:'The steady voltage from the two resistors R1 and R2, fed to the + input.'},
-      {tex:tex`V_{in}=\dfrac{V_{A0}-\text{OFFSET}}{\text{GAIN}}`, note:'What the screen does to get back to the real input voltage.'}],
-    nums:() => { const a = pv('rin'), f = pv('rf'), r1 = pv('r1'), r2 = pv('r2'); if (!a || !f || !r1 || !r2 || a.t !== 'R' || f.t !== 'R' || r1.t !== 'R' || r2.t !== 'R') return MISSING;
-      const Ra = resVal(a.v1), Rf = resVal(f.v1), R1 = resVal(r1.v1), R2 = resVal(r2.v1), g = Rf / Ra, vr = 5 * R2 / (R1 + R2), v0 = vr * (1 + g);
-      return tex`\begin{aligned}V_{ref}&=5\times\dfrac{${trim(R2 / 1000)}}{${trim(R1 / 1000)}+${trim(R2 / 1000)}}=${trim(vr)}\ \text{V}\\[4pt]V_{out}&=${trim(v0)}-${trim(g)}\,V_{in}\end{aligned}`; }
-  },
   isrcBJT:{
     intro:'A transistor is controlled by its base current. A current source is the cleanest way to see this: you decide the base current exactly, and the transistor decides the collector current.',
     steps:['<b>The current source feeds the base.</b> It sends exactly 10 µA into the base pin, which is a very small current.',
