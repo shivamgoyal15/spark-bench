@@ -286,7 +286,9 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
           <label>Time <select id="sc-td"></select></label>
           <label>CH1 <select id="sc-v1"></select></label>
           <label>CH2 <select id="sc-v2"></select></label>
-          <span class="rin" title="Like a real oscilloscope, each connected input draws a little current from your circuit">Input 1 MΩ ∥ 15 pF</span>
+          <label>CH1 coupling <select id="sc-c1" title="DC shows everything. AC blocks the steady (DC) part, so only the changing part shows."></select></label>
+          <label>CH2 coupling <select id="sc-c2" title="DC shows everything. AC blocks the steady (DC) part, so only the changing part shows."></select></label>
+          <label>Input <select id="sc-pr" title="What the scope input, or a 10x probe, loads your circuit with"></select></label>
         </div>
         <div class="sbar">
           <label style="color:var(--amber)">CH1 position <input type="range" id="sc-p1" min="-4" max="4" step="0.25" value="0" aria-label="CH1 vertical position"><output id="o-sc-p1" class="pos">0</output></label>
@@ -1732,8 +1734,9 @@ const EXAMPLES = {
    model + state
    ========================================================= */
 let M = {parts:[], wires:[]}, presetKey = 'half', sel = null, ideal = false, status = 'running';
-const SC = {td:3, v1:3, v2:3, p1:0, p2:0};
-const SCOPE_RIN = 1e6, SCOPE_CIN = 15e-12;       // like a real scope, each connected input loads the circuit with 1 Mohm in parallel with about 15 pF
+const SC = {td:3, v1:3, v2:3, p1:0, p2:0, c1:0, c2:0, pr:0};       // c1, c2: 0 = DC coupling, 1 = AC coupling. pr: which probe
+const PROBES = [['1 MΩ ∥ 15 pF', 1e6, 15e-12], ['10 MΩ ∥ 12 pF (10x probe)', 10e6, 12e-12]];       // what a scope input (or a 10x probe) loads the circuit with
+const AC_RC = 0.1;       // AC coupling: a 0.1 uF capacitor into 1 Mohm, so signals below about 1.6 Hz are blocked
 const TD = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500], VD = [0.5, 1, 2, 5, 10, 20];
 let wireSeq = 0, partSeq = {};
 function nextId(t){ const pre = PT[t].pre.toLowerCase(); let n = 1; while (M.parts.some(p => p.id === pre + n)) n++; return pre + n; }
@@ -1846,7 +1849,7 @@ function compile(){
       cs:node(p.id + '.cs'), dc:node(p.id + '.dc'), mosi:node(p.id + '.mosi'), sck:node(p.id + '.sck')});
   }
   const pr = probe.has ? probe.keys.map(k => node(k)) : null;
-  if (pr){ const gin = 1 / SCOPE_RIN; if (probe.a1){ els.push({k:'R', a:pr[0], b:pr[1], g:gin}); els.push({k:'C', id:'probe-1', probe:true, a:pr[0], b:pr[1], C:SCOPE_CIN}); } if (probe.a2){ els.push({k:'R', a:pr[2], b:pr[3], g:gin}); els.push({k:'C', id:'probe-2', probe:true, a:pr[2], b:pr[3], C:SCOPE_CIN}); } }
+  if (pr){ const pb = PROBES[SC.pr] || PROBES[0], gin = 1 / pb[1]; if (probe.a1){ els.push({k:'R', a:pr[0], b:pr[1], g:gin}); els.push({k:'C', id:'probe-1', probe:true, a:pr[0], b:pr[1], C:pb[2]}); } if (probe.a2){ els.push({k:'R', a:pr[2], b:pr[3], g:gin}); els.push({k:'C', id:'probe-2', probe:true, a:pr[2], b:pr[3], C:pb[2]}); } }
   const N = (nn - 1) + nv, hasAC = fmax > 0;
   const bulbs = els.filter(e => e.k === 'BU');
   return {error:null, nn, nv, N, els, bulbs, unos, tfts, pr, a1:!!probe.a1, a2:!!probe.a2, hasAC, fmax, dt:Math.min(hasAC ? 1 / (400 * fmax) : 1e-3, has555 ? 2e-5 : 1), rate:hasAC && !tfts.length ? 1 / (2 * fmax) : 1, hasSrc:nv > 0 || els.some(e => e.k === 'I'), rampT:(els.find(e => e.ramp) || {ramp:{}}).ramp.T || 0, A:new Float64Array(Math.max(1, N * N)), z:new Float64Array(Math.max(1, N)), hasScope:!!probe.has};
@@ -2296,17 +2299,27 @@ function drawScope(){
   const n = buf.t.length - buf.head; if (n < 2) return;
   const t1 = buf.t[buf.t.length - 1], win = 10 * TD[SC.td] / 1000, t0 = t1 - win;
   const X = t => L + pw * (t - t0) / win, step = Math.max(1, Math.floor(n / (pw * 2)));
-  const draw = (arr, vd, col, active) => {
+  const draw = (arr, vd, col, active, ch) => {
     if (!active) return;
-    const pos = arr === buf.a ? (SC.p1 || 0) : (SC.p2 || 0), Y = v => T0 + ph / 2 - (v / vd + pos) * (ph / 8);
+    arr = coupled(arr, ch === 1 ? SC.c1 : SC.c2);
+    const pos = ch === 1 ? (SC.p1 || 0) : (SC.p2 || 0), Y = v => T0 + ph / 2 - (v / vd + pos) * (ph / 8);
     sctx.beginPath(); let st = false;
     for (let i = buf.head; i < buf.t.length; i += step){ if (buf.t[i] < t0) continue; const x = X(buf.t[i]), y = Math.max(T0 - 4, Math.min(T0 + ph + 4, Y(arr[i]))); if (!st){ sctx.moveTo(x, y); st = true; } else sctx.lineTo(x, y); }
     sctx.strokeStyle = col; sctx.lineWidth = 2; sctx.lineJoin = 'round'; sctx.stroke();
     sctx.fillStyle = col; sctx.beginPath(); const y0 = Math.max(T0 + 5, Math.min(T0 + ph - 5, T0 + ph / 2 - pos * (ph / 8))); sctx.moveTo(L, y0 - 5); sctx.lineTo(L + 8, y0); sctx.lineTo(L, y0 + 5); sctx.fill();
   };
   sctx.save(); sctx.beginPath(); sctx.rect(L, T0, pw, ph); sctx.clip();
-  draw(buf.b, VD[SC.v2], CH2C, ENG.a2); draw(buf.a, VD[SC.v1], CH1C, ENG.a1);
+  draw(buf.b, VD[SC.v2], CH2C, ENG.a2, 2); draw(buf.a, VD[SC.v1], CH1C, ENG.a1, 1);
   sctx.restore();
+}
+function coupled(arr, ac){       // what the scope shows: the raw trace for DC coupling, the high-passed trace for AC coupling
+  if (!ac) return arr;
+  const out = new Array(buf.t.length); let y = 0, prev = arr[buf.head];
+  for (let i = buf.head; i < buf.t.length; i++){
+    if (i > buf.head){ const dt = buf.t[i] - buf.t[i - 1], al = AC_RC / (AC_RC + dt); y = al * (y + arr[i] - prev); } else y = 0;
+    prev = arr[i]; out[i] = y;
+  }
+  return out;
 }
 let measAt = 0;
 function renderMeas(force){
@@ -2317,7 +2330,7 @@ function renderMeas(force){
     for (let i = buf.head; i < buf.t.length; i++){ if (buf.t[i] < t0) continue; const v = arr[i]; s += v; q += v * v; c++; if (v > mx) mx = v; if (v < mn) mn = v; }
     return c ? {avg:s / c, rms:Math.sqrt(q / c), pp:mx - mn, max:mx} : null; };
   [[buf.a, ENG.a1, 1], [buf.b, ENG.a2, 2]].forEach(([arr, act, k]) => {
-    if (!act || n < 2) return; const m = calc(arr); if (!m) return;
+    if (!act || n < 2) return; const m = calc(coupled(arr, k === 1 ? SC.c1 : SC.c2)); if (!m) return;
     rows.push(`<div class="mrow ${k === 2 ? 'ch2' : ''}"><h4>Channel ${k}</h4><div class="mgrid"><div>Average<b>${fmtV(m.avg)}</b></div><div>Peak to peak<b>${fmtV(m.pp)}</b></div><div>RMS<b>${fmtV(m.rms)}</b></div><div>Highest<b>${fmtV(m.max)}</b></div></div></div>`);
   });
   el.innerHTML = rows.join('');
@@ -2893,6 +2906,12 @@ for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){
   el.addEventListener('input', () => { SC[key] = +el.value; $('o-' + id).textContent = (+el.value).toFixed(2).replace(/\.?0+$/, '') || '0'; drawScope(); pushSnapshot(); });
 }
 $('sc-center').addEventListener('click', () => { SC.p1 = 0; SC.p2 = 0; for (const id of ['sc-p1', 'sc-p2']){ $(id).value = 0; $('o-' + id).textContent = '0'; } drawScope(); pushSnapshot(); });
+$('sc-c1').innerHTML = $('sc-c2').innerHTML = '<option value="0">DC</option><option value="1">AC</option>';
+$('sc-pr').innerHTML = PROBES.map((p, i) => `<option value="${i}">${p[0]}</option>`).join('');
+for (const [id, key] of [['sc-c1', 'c1'], ['sc-c2', 'c2']]) $(id).addEventListener('change', () => { SC[key] = +$(id).value; drawScope(); renderMeas(true); pushSnapshot(); });
+$('sc-pr').addEventListener('change', () => { SC.pr = +$('sc-pr').value; rebuild('values'); drawScope(); renderMeas(true); pushSnapshot(); });
+function syncScopeSel(){ $('sc-c1').value = SC.c1 || 0; $('sc-c2').value = SC.c2 || 0; $('sc-pr').value = SC.pr || 0; }
+syncScopeSel();
 for (const [id, arr, key] of [['sc-td', TD, 'td'], ['sc-v1', VD, 'v1'], ['sc-v2', VD, 'v2']]){
   $(id).innerHTML = arr.map((v, i) => `<option value="${i}">${v} ${key === 'td' ? 'ms/div' : 'V/div'}</option>`).join('');
   $(id).value = SC[key];
@@ -3253,7 +3272,7 @@ window.addEventListener('load', () => { if (!$('view-exp').hidden) renderMath($(
    loading, saving, start
    ========================================================= */
 function load(key){
-  presetKey = key; sel = null; presetDirty = false;
+  presetKey = key; sel = null; presetDirty = false; SC.c1 = SC.c2 = SC.pr = 0; syncScopeSel();
   M = key === 'custom' ? {parts:[], wires:[]} : normalize(EXAMPLES[key].build());
   if (key !== 'custom'){ setMode(EXAMPLES[key].mode || 'scope'); SC.td = EXAMPLES[key].td !== undefined ? EXAMPLES[key].td : 3; SC.v1 = EXAMPLES[key].vd !== undefined ? EXAMPLES[key].vd : 3; SC.v2 = EXAMPLES[key].vd !== undefined ? EXAMPLES[key].vd : key === 'blink' ? 3 : SC.v2; $('sc-td').value = SC.td; $('sc-v1').value = SC.v1; $('sc-v2').value = SC.v2; }
   if ($('example').value !== key) $('example').value = key;
@@ -3270,7 +3289,7 @@ function openData(d){
   for (const p of d.M.parts) if (!p || !PT[p.t] || typeof p.x !== 'number' || typeof p.y !== 'number') throw new Error('The file has a part this version does not know.');
   M = {parts:d.M.parts, wires:d.M.wires}; sel = null;
   presetKey = EXAMPLES[d.presetKey] ? d.presetKey : 'custom'; presetDirty = !!d.presetDirty; ideal = !!d.ideal;
-  Object.assign(SC, d.SC || {}); wireSeq = Math.max(+d.seq || 0, M.wires.length + 100);
+  Object.assign(SC, {c1:0, c2:0, pr:0}, d.SC || {}); syncScopeSel(); wireSeq = Math.max(+d.seq || 0, M.wires.length + 100);
   $('example').value = presetKey;
   for (const [id, key] of [['sc-td', 'td'], ['sc-v1', 'v1'], ['sc-v2', 'v2']]) $(id).value = SC[key];
   for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){ $(id).value = SC[key] || 0; $('o-' + id).textContent = String(SC[key] || 0); }
@@ -3375,7 +3394,7 @@ if (hot && hot.snapshot) hot.snapshot(() => ({M, presetKey, presetDirty, ideal, 
 function start(d){
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) status = 'paused';
   if (d && d.M && Array.isArray(d.M.parts)){
-    M = d.M; presetKey = d.presetKey || 'custom'; presetDirty = !!d.presetDirty; ideal = !!d.ideal; Object.assign(SC, d.SC || {}); wireSeq = d.seq || M.wires.length + 100;
+    M = d.M; presetKey = d.presetKey || 'custom'; presetDirty = !!d.presetDirty; ideal = !!d.ideal; Object.assign(SC, {c1:0, c2:0, pr:0}, d.SC || {}); syncScopeSel(); wireSeq = d.seq || M.wires.length + 100;
     $('example').value = EXAMPLES[presetKey] ? presetKey : 'custom';
     for (const [id, key] of [['sc-td', 'td'], ['sc-v1', 'v1'], ['sc-v2', 'v2']]) $(id).value = SC[key];
     for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){ $(id).value = SC[key] || 0; $('o-' + id).textContent = String(SC[key] || 0); }
