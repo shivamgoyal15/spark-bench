@@ -1733,7 +1733,7 @@ const EXAMPLES = {
 /* =========================================================
    model + state
    ========================================================= */
-let M = {parts:[], wires:[]}, presetKey = 'half', sel = null, ideal = false, status = 'running';
+let M = {parts:[], wires:[]}, presetKey = 'half', sel = null, ideal = false, real = false, status = 'running';
 const SC = {td:3, v1:3, v2:3, p1:0, p2:0, c1:0, c2:0, pr:0};       // c1, c2: 0 = DC coupling, 1 = AC coupling. pr: which probe
 const PROBES = [['1 MΩ ∥ 15 pF', 1e6, 15e-12], ['10 MΩ ∥ 12 pF (10x probe)', 10e6, 12e-12]];       // what a scope input (or a 10x probe) loads the circuit with
 const AC_RC = 0.1;       // AC coupling: a 0.1 uF capacitor into 1 Mohm, so signals below about 1.6 Hz are blocked
@@ -1824,12 +1824,13 @@ function compile(){
       else els.push({k:'F', a, b, cp, cn, beta:v, bi1:nv++});
     }
     else if (p.t === 'D' || p.t === 'LED' || p.t === 'zener' || p.t === 'photo'){
-      const isLed = p.t === 'LED', sc = ideal ? 0.03 : 1, n = isLed ? 2 : 1.8, nvt = n * 0.025852 * sc;
+      const isLed = p.t === 'LED', sc = ideal && !real ? 0.03 : 1, n = isLed ? 2 : 1.8, nvt = n * 0.025852 * sc;
       const Is = !isLed ? 1e-9 : 0.01 / Math.exp((LEDV[p.v1] || 1.9) / (2 * 0.025852));
       const el = {k:'D', id:p.id, led:isLed, a, b, nvt, Is, vcrit:nvt * Math.log(nvt / (Math.SQRT2 * Is)), vz:0, photo:false};
       if (p.t === 'zener'){ el.vz = ZV[p.v1 | 0] || 5.1; el.nz = 0.04; el.Iz = 5e-3; el.vcritz = el.nz * Math.log(el.nz / (Math.SQRT2 * el.Iz)); }   // breakdown: 5 mA at the Zener voltage, about 8 ohms of slope
       if (p.t === 'photo'){ el.photo = true; el.amb = Math.max(0, Math.min(100, +p.v1)); el.pos = [p.x, p.y]; }                                   // light current up to 0.5 mA, flowing backwards
       els.push(el);
+      if (real){ els.push({k:'R', a, b, g:1e-9}); els.push({k:'C', id:'cj-' + p.id, probe:true, a, b, C:15e-12}); }       // real world: about 5 nA of leakage at 5 V, and 15 pF of junction capacitance
     }
     else if (p.t === 'sw') els.push({k:'SW', id:p.id, a, b, p});
     else if (p.t === 'ldr') els.push({k:'LDR', id:p.id, a, b, amb:Math.max(0, Math.min(100, +p.v1)), pos:[p.x, p.y]});
@@ -1849,7 +1850,13 @@ function compile(){
       cs:node(p.id + '.cs'), dc:node(p.id + '.dc'), mosi:node(p.id + '.mosi'), sck:node(p.id + '.sck')});
   }
   const pr = probe.has ? probe.keys.map(k => node(k)) : null;
-  if (pr){ const pb = PROBES[SC.pr] || PROBES[0], gin = 1 / pb[1]; if (probe.a1){ els.push({k:'R', a:pr[0], b:pr[1], g:gin}); els.push({k:'C', id:'probe-1', probe:true, a:pr[0], b:pr[1], C:pb[2]}); } if (probe.a2){ els.push({k:'R', a:pr[2], b:pr[3], g:gin}); els.push({k:'C', id:'probe-2', probe:true, a:pr[2], b:pr[3], C:pb[2]}); } }
+  if (pr){
+    const pb = PROBES[SC.pr] || PROBES[0], gin = 1 / pb[1], cin = pb[2] + (real && !SC.pr ? 100e-12 : 0), hum = real && fmax <= 100;      // real world: a 1x probe adds about 100 pF of cable, and mains hum reaches high-resistance points
+    [[probe.a1, 0, 1], [probe.a2, 2, 2]].forEach(([on, i, ch]) => { if (!on) return;
+      els.push({k:'R', a:pr[i], b:pr[i + 1], g:gin}); els.push({k:'C', id:'probe-' + ch, probe:true, a:pr[i], b:pr[i + 1], C:cin});
+      if (hum) els.push({k:'HUM', a:pr[i], b:pr[i + 1]});
+    });
+  }
   const N = (nn - 1) + nv, hasAC = fmax > 0;
   const bulbs = els.filter(e => e.k === 'BU');
   return {error:null, nn, nv, N, els, bulbs, unos, tfts, pr, a1:!!probe.a1, a2:!!probe.a2, hasAC, fmax, dt:Math.min(hasAC ? 1 / (400 * fmax) : 1e-3, has555 ? 2e-5 : 1), rate:hasAC && !tfts.length ? 1 / (2 * fmax) : 1, hasSrc:nv > 0 || els.some(e => e.k === 'I'), rampT:(els.find(e => e.ramp) || {ramp:{}}).ramp.T || 0, A:new Float64Array(Math.max(1, N * N)), z:new Float64Array(Math.max(1, N)), hasScope:!!probe.has};
@@ -1903,6 +1910,7 @@ function stepSim(){
         else if (e.k === 'ENC'){ stampG(A, N, e.a, e.vcc, 1e-4); if (!encState(e.id)[e.key]) stampG(A, N, e.a, e.gnd, 1); }   // KY-040: 10k pull-up, the switch pulls the pin to ground
         else if (e.k === 'C'){ const g = dc ? 1e-12 : e.C / dt; stampG(A, N, e.a, e.b, g); stampI(z, e.a, e.b, -g * (S.cap[e.id] || 0)); }
         else if (e.k === 'L'){ const g = dc ? 1e4 : dt / e.L; stampG(A, N, e.a, e.b, g); stampI(z, e.a, e.b, dc ? 0 : (S.il[e.id] || 0)); }
+        else if (e.k === 'HUM') { if (!dc) stampI(z, e.b, e.a, 72e-9 * Math.sin(2 * Math.PI * 50 * tn)); }       // 50 Hz mains pickup: about 1 pF to the mains, so 72 nA
         else if (e.k === 'I') stampI(z, e.b, e.a, e.i);   // pushes current out of pin a (the arrow tip) into the circuit
         else if (e.k === 'G'){
           const add = (n, m, x) => { if (n > 0 && m > 0) A[(n-1)*N + m-1] += x; };
@@ -2898,8 +2906,11 @@ function renderProps(){
     <p class="hint">While the simulation is <b>running</b>, parts and wires are locked (you can still turn knobs and the encoder). Press <b>Pause</b> or <b>Stop</b> to move things or rewire.</p>
     <p class="hint">Click a part to change its value. Pins that sit exactly on top of each other are joined automatically.</p>
     <p class="hint">The board is big. Move around with two-finger scroll or the mouse wheel (hold Shift for sideways), with the bars at the edges, or by holding <b>Space</b> and dragging. Pinch or Ctrl + wheel zooms, and the last round button fits all your parts on screen.</p>
-    <div class="ctl" style="margin-top:14px"><label class="chk"><input type="checkbox" id="pp-ideal" ${ideal ? 'checked' : ''}> Pretend diodes are perfect (no 0.7 V loss)</label></div>`;
-  $('pp-ideal').addEventListener('change', e => { ideal = e.target.checked; presetDirty = true; buildExplain(); rebuild('values'); pushSnapshot(); });
+    <div class="ctl" style="margin-top:14px"><label class="chk"><input type="checkbox" id="pp-ideal" ${ideal ? 'checked' : ''}> Pretend diodes are perfect (no 0.7 V loss)</label></div>
+    <div class="ctl" style="margin-top:8px"><label class="chk"><input type="checkbox" id="pp-real" ${real ? 'checked' : ''}> Real-world effects</label></div>
+    <p class="hint">When on: soft diode knee (not a fixed 0.7 V), about 5 nA of diode leakage, about 15 pF of capacitance in each diode, about 100 pF of extra cable capacitance on a 1x probe, and 50 Hz mains hum on high-resistance points (only for circuits at 100 Hz and below). The scope always loads the circuit with its 1 MΩ input.</p>`;
+  $('pp-ideal').addEventListener('change', e => { ideal = e.target.checked; if (ideal){ real = false; $('pp-real').checked = false; } presetDirty = true; buildExplain(); rebuild('values'); pushSnapshot(); });
+  $('pp-real').addEventListener('change', e => { real = e.target.checked; if (real){ ideal = false; $('pp-ideal').checked = false; } presetDirty = true; buildExplain(); rebuild('values'); pushSnapshot(); });
 }
 for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){
   const el = $(id); el.value = SC[key] || 0;
@@ -3288,7 +3299,7 @@ function openData(d){
   if (!d || d.app !== 'SparkBench' || !d.M || !Array.isArray(d.M.parts) || !Array.isArray(d.M.wires)) throw new Error('This is not a SparkBench circuit file.');
   for (const p of d.M.parts) if (!p || !PT[p.t] || typeof p.x !== 'number' || typeof p.y !== 'number') throw new Error('The file has a part this version does not know.');
   M = {parts:d.M.parts, wires:d.M.wires}; sel = null;
-  presetKey = EXAMPLES[d.presetKey] ? d.presetKey : 'custom'; presetDirty = !!d.presetDirty; ideal = !!d.ideal;
+  presetKey = EXAMPLES[d.presetKey] ? d.presetKey : 'custom'; presetDirty = !!d.presetDirty; ideal = !!d.ideal; real = !!d.real;
   Object.assign(SC, {c1:0, c2:0, pr:0}, d.SC || {}); syncScopeSel(); wireSeq = Math.max(+d.seq || 0, M.wires.length + 100);
   $('example').value = presetKey;
   for (const [id, key] of [['sc-td', 'td'], ['sc-v1', 'v1'], ['sc-v2', 'v2']]) $(id).value = SC[key];
@@ -3314,7 +3325,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch
 try { localStorage.removeItem('sparkbench-autosave'); localStorage.removeItem('sparkbench-versions'); } catch (e) {}
 function readSaved(){ try { const v = JSON.parse(lsGet(SAVED_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function writeSaved(v){ return lsSet(SAVED_KEY, JSON.stringify(v)); }
-function snapshotData(){ return {app:'SparkBench', version:1, saved:new Date().toISOString(), M, presetKey, presetDirty, ideal, SC, seq:wireSeq}; }
+function snapshotData(){ return {app:'SparkBench', version:1, saved:new Date().toISOString(), M, presetKey, presetDirty, ideal, real, SC, seq:wireSeq}; }
 function when(t){ const d = new Date(t), now = new Date(), same = d.toDateString() === now.toDateString(), hm = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); return same ? 'Today ' + hm : d.toLocaleDateString([], {day:'numeric', month:'short'}) + ' ' + hm; }
 function downloadJSON(data, base){
   const blob = new Blob([JSON.stringify(data)], {type:'application/json'}), name = (base || 'sparkbench-circuit').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.json';
@@ -3390,11 +3401,11 @@ $('m-sch').addEventListener('click', () => { closeMenus(); exportPicture('schem'
 { const hl = $('home-link'); if (hl && /\/bench\.html$/.test(location.pathname)){ hl.href = 'index.html'; const mh = $('m-help'); if (mh){ mh.hidden = false; mh.addEventListener('click', () => { location.href = 'tutorial.html'; }); } } else if (hl) hl.removeAttribute('title'); }      // on the website the logo leads to the home page
 const hot = window.claude && window.claude.hot;
 function pushSnapshot(){ /* snapshot is registered once below and reads live state */ }
-if (hot && hot.snapshot) hot.snapshot(() => ({M, presetKey, presetDirty, ideal, SC, seq:wireSeq}));
+if (hot && hot.snapshot) hot.snapshot(() => ({M, presetKey, presetDirty, ideal, real, SC, seq:wireSeq}));
 function start(d){
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) status = 'paused';
   if (d && d.M && Array.isArray(d.M.parts)){
-    M = d.M; presetKey = d.presetKey || 'custom'; presetDirty = !!d.presetDirty; ideal = !!d.ideal; Object.assign(SC, {c1:0, c2:0, pr:0}, d.SC || {}); syncScopeSel(); wireSeq = d.seq || M.wires.length + 100;
+    M = d.M; presetKey = d.presetKey || 'custom'; presetDirty = !!d.presetDirty; ideal = !!d.ideal; real = !!d.real; Object.assign(SC, {c1:0, c2:0, pr:0}, d.SC || {}); syncScopeSel(); wireSeq = d.seq || M.wires.length + 100;
     $('example').value = EXAMPLES[presetKey] ? presetKey : 'custom';
     for (const [id, key] of [['sc-td', 'td'], ['sc-v1', 'v1'], ['sc-v2', 'v2']]) $(id).value = SC[key];
     for (const [id, key] of [['sc-p1', 'p1'], ['sc-p2', 'p2']]){ $(id).value = SC[key] || 0; $('o-' + id).textContent = String(SC[key] || 0); }
