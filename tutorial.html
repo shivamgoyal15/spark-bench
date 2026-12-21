@@ -185,6 +185,7 @@ table.k th{background:#f6f1f8}
   <ul>
     <li><b>Oscilloscope.</b> Add it from the <b>+</b> list (Measure). Wire <b>1+</b> to the point you want to look at. If you leave <b>1−</b> empty, it is tied to ground for you. Channel 2 works the same way.</li>
     <li>Use the <b>Time</b> list (ms per division) and the <b>CH1</b> and <b>CH2</b> lists (volts per division) under the screen to zoom the picture. The <b>position</b> sliders move each trace up and down, and <b>Centre</b> puts them back.</li>
+    <li><b>Real input loading.</b> Like a real oscilloscope, each connected input has a <b>1 MΩ</b> input resistance, shown as "Input 1 MΩ" above the screen. It draws a tiny current from your circuit, so measuring a very high-resistance point reads a little low. For example, the middle of two 1 MΩ resistors across 5 V shows about 1.67 V on the scope instead of the ideal 2.5 V. In normal circuits (kΩ and below) you will not notice it.</li>
     <li><b>V–I plot.</b> Switch to this tab to draw one voltage against another, such as a diode's curve. The Diode V–I examples show how.</li>
     <li><b>Voltmeter</b> goes across a part (in parallel). <b>Ammeter</b> goes in the wire (in series).</li>
   </ul>

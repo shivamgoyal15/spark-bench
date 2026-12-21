@@ -168,6 +168,7 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
 .eqbox .eq.raw{font-family:var(--mono);font-size:13px;padding:10px 0;color:#ddd;white-space:pre-wrap}
 .katex{color:#f4f4f4;font-size:1.18em}
 .mine{border:1px solid #6a3a7a;background:#2a1f30}
+.sbar .rin{align-self:center;color:#b8c4bd;font-size:13px;white-space:nowrap}
 .vh-back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
 .vh{background:#fff;color:#222;border-radius:12px;max-width:460px;width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.4);font-family:Roboto,system-ui,sans-serif}
 .vh h3{margin:0;padding:16px 18px 4px;font-size:18px}
@@ -285,6 +286,7 @@ input[type=range]{width:100%;accent-color:var(--purple);margin:0}
           <label>Time <select id="sc-td"></select></label>
           <label>CH1 <select id="sc-v1"></select></label>
           <label>CH2 <select id="sc-v2"></select></label>
+          <span class="rin" title="Like a real oscilloscope, each connected input draws a little current from your circuit">Input 1 MΩ</span>
         </div>
         <div class="sbar">
           <label style="color:var(--amber)">CH1 position <input type="range" id="sc-p1" min="-4" max="4" step="0.25" value="0" aria-label="CH1 vertical position"><output id="o-sc-p1" class="pos">0</output></label>
@@ -1731,6 +1733,7 @@ const EXAMPLES = {
    ========================================================= */
 let M = {parts:[], wires:[]}, presetKey = 'half', sel = null, ideal = false, status = 'running';
 const SC = {td:3, v1:3, v2:3, p1:0, p2:0};
+const SCOPE_RIN = 1e6;       // like a real scope, each connected input loads the circuit with 1 Mohm
 const TD = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500], VD = [0.5, 1, 2, 5, 10, 20];
 let wireSeq = 0, partSeq = {};
 function nextId(t){ const pre = PT[t].pre.toLowerCase(); let n = 1; while (M.parts.some(p => p.id === pre + n)) n++; return pre + n; }
@@ -1843,7 +1846,7 @@ function compile(){
       cs:node(p.id + '.cs'), dc:node(p.id + '.dc'), mosi:node(p.id + '.mosi'), sck:node(p.id + '.sck')});
   }
   const pr = probe.has ? probe.keys.map(k => node(k)) : null;
-  if (pr){ if (probe.a1) els.push({k:'R', a:pr[0], b:pr[1], g:1e-6}); if (probe.a2) els.push({k:'R', a:pr[2], b:pr[3], g:1e-6}); }
+  if (pr){ const gin = 1 / SCOPE_RIN; if (probe.a1) els.push({k:'R', a:pr[0], b:pr[1], g:gin}); if (probe.a2) els.push({k:'R', a:pr[2], b:pr[3], g:gin}); }
   const N = (nn - 1) + nv, hasAC = fmax > 0;
   const bulbs = els.filter(e => e.k === 'BU');
   return {error:null, nn, nv, N, els, bulbs, unos, tfts, pr, a1:!!probe.a1, a2:!!probe.a2, hasAC, fmax, dt:Math.min(hasAC ? 1 / (400 * fmax) : 1e-3, has555 ? 2e-5 : 1), rate:hasAC && !tfts.length ? 1 / (2 * fmax) : 1, hasSrc:nv > 0 || els.some(e => e.k === 'I'), rampT:(els.find(e => e.ramp) || {ramp:{}}).ramp.T || 0, A:new Float64Array(Math.max(1, N * N)), z:new Float64Array(Math.max(1, N)), hasScope:!!probe.has};
